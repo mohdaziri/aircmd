@@ -1,0 +1,3289 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<title>GestureCast</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#04121e">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@400;500;600&display=swap");
+:root{ --cyan:#18e0ff; --cyan2:#8ff5ff; --amber:#ffb627; --red:#ff4d6d; --green:#3dffa8; --txt:#d6f3ff; --dim:#6f92a8; }
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:var(--txt);font-family:"Rajdhani","Segoe UI",sans-serif;user-select:none}
+.mono{font-family:Orbitron;letter-spacing:3px}
+.hidden{display:none!important}
+
+/* ---------- Explorer orb ---------- */
+#orb{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);width:86px;height:86px;border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;
+  background:radial-gradient(circle,rgba(3,12,22,.85) 55%,rgba(24,224,255,.15));transition:transform .15s,opacity .2s;z-index:10}
+#orb .ring{position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--cyan);box-shadow:0 0 22px var(--cyan),inset 0 0 14px rgba(24,224,255,.45);animation:spin 6s linear infinite;border-top-color:transparent}
+#orb .ic{font-size:30px;filter:drop-shadow(0 0 8px var(--cyan))}
+#orb .tx{font-family:Orbitron;font-size:9px;letter-spacing:2px;color:var(--cyan2)}
+#orb.hv{transform:translateX(-50%) scale(1.15)}
+#orb.off{opacity:0;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- hologram panels ---------- */
+.holo-panel{position:fixed;display:none;flex-direction:column;z-index:12;border-radius:18px;
+  background:linear-gradient(180deg,rgba(4,16,28,.78),rgba(2,8,16,.82));backdrop-filter:blur(16px);
+  box-shadow:0 0 0 1px rgba(24,224,255,.22),0 0 60px rgba(24,224,255,.18)}
+.holo-panel.show{display:flex;animation:pin .35s ease}
+@keyframes pin{from{opacity:0;transform:scale(.88) translateY(30px);filter:brightness(2)}}
+#explorer{top:7%;bottom:17%;left:11%;right:11%}
+#viewer{top:4%;bottom:12%;left:9%;right:9%;z-index:14}
+.hp-head{display:flex;align-items:center;gap:14px;padding:14px 20px}
+.hp-right{margin-left:auto;display:flex;align-items:center;gap:12px;color:var(--dim);font-size:14px}
+.hbtn{padding:6px 12px;border-radius:8px;color:var(--dim);cursor:pointer;font-size:16px;white-space:nowrap}
+.hbtn.hv,.hbtn:hover{color:#fff;background:rgba(24,224,255,.18)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
+.dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+#crumbs{font-family:Orbitron;font-size:14px;letter-spacing:2px;color:var(--dim);display:flex;gap:4px;align-items:center;overflow:hidden;white-space:nowrap}
+#crumbs span{padding:4px 6px;border-radius:6px}
+#crumbs span[data-act]{color:var(--cyan);cursor:pointer}
+#crumbs span[data-act].hv{background:rgba(24,224,255,.18)}
+#crumbs span.last{color:#fff;text-shadow:0 0 10px var(--cyan)}
+#grid{flex:1;overflow-y:auto;overflow-x:hidden;display:grid;grid-template-columns:repeat(auto-fill,124px);grid-auto-rows:128px;gap:6px;align-content:start;justify-content:center;padding:6px 18px 18px}
+#grid.anim{animation:zin .3s ease}
+@keyframes zin{from{opacity:0;transform:scale(.94)}}
+#grid::-webkit-scrollbar,#vBody::-webkit-scrollbar{width:6px;height:6px}
+#grid::-webkit-scrollbar-thumb,#vBody::-webkit-scrollbar-thumb{background:rgba(24,224,255,.35);border-radius:3px}
+.icon{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:12px;border:1px solid transparent;cursor:pointer;transition:background .12s,transform .12s}
+.icon .ico{width:64px;height:64px;display:flex;align-items:center;justify-content:center;font-size:46px;filter:drop-shadow(0 0 8px rgba(24,224,255,.35))}
+.icon .ico img{max-width:64px;max-height:64px;border-radius:4px;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+.icon .lbl{font-size:14px;line-height:1.15;text-align:center;text-shadow:0 1px 3px #000;max-width:116px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.icon.special .lbl{color:var(--cyan2)}
+.icon.hv{background:rgba(24,224,255,.15);border-color:rgba(24,224,255,.5);transform:scale(1.07)}
+.icon.held{opacity:.2}
+.icon.gone{animation:gone .4s forwards}
+@keyframes gone{to{opacity:0;transform:scale(.3)}}
+#empty{position:absolute;top:45%;left:0;right:0;text-align:center;color:var(--dim);font-size:18px;pointer-events:none}
+.hp-foot{padding:8px 18px 12px;font-size:13px;color:var(--dim);text-align:center}
+
+/* viewer */
+#vName{font-family:Orbitron;font-size:15px;letter-spacing:1px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%}
+#vInfo{font-size:13px;color:var(--dim);flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#vBody{flex:1;overflow:auto;position:relative;border-radius:0 0 18px 18px}
+#vBody img.full,#vBody video{display:block;max-width:100%;max-height:100%;margin:auto;position:absolute;inset:0;object-fit:contain}
+#vBody pre{margin:0;padding:18px 24px;font:14px/1.5 Consolas,monospace;white-space:pre-wrap;color:var(--txt)}
+#vBody .docbox{background:#e8ecef;min-height:100%}
+#vBody .docbox .docx-wrapper{background:#e8ecef!important;padding:20px!important}
+#vBody .pdfbox{display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px;background:#2a2f36;min-height:100%}
+#vBody .pdfbox canvas{box-shadow:0 4px 20px rgba(0,0,0,.5);background:#fff;max-width:100%}
+#vBody .sheetTabs{position:sticky;top:0;left:0;display:flex;gap:6px;padding:8px 12px;background:rgba(3,10,18,.96);z-index:2}
+#vBody .sheetTabs span{padding:6px 12px;border-radius:6px;color:var(--dim);border:1px solid transparent;cursor:pointer}
+#vBody .sheetTabs span.on{color:#fff;border-color:var(--cyan)}
+#vBody .sheetTabs span.hv{background:rgba(24,224,255,.15)}
+#vBody table{border-collapse:collapse;background:#fff;color:#111;font:13px Calibri,"Segoe UI",sans-serif;margin:0 12px 12px}
+#vBody td,#vBody th{border:1px solid #d0d7de;padding:3px 8px;white-space:nowrap}
+#vBody .card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:30px}
+#vBody .card .big{font-size:96px}
+#vBody .card p{margin:0;color:var(--dim);max-width:560px;font-size:16px}
+#vBody .card .act{padding:12px 22px;border-radius:10px;border:1px solid rgba(24,224,255,.45);color:var(--cyan);cursor:pointer;font-size:17px}
+#vBody .card .act.hv{background:rgba(24,224,255,.2)}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:Orbitron;letter-spacing:3px;color:var(--cyan)}
+
+/* ---------- hand cursor ---------- */
+#cursor{position:fixed;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:2px solid var(--cyan);box-shadow:0 0 18px var(--cyan),inset 0 0 12px rgba(24,224,255,.5);pointer-events:none;z-index:40;display:none;transition:width .12s,height .12s,margin .12s,border-color .12s}
+#cursor::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff}
+#cursor.show{display:block}
+#cursor.pinch{width:26px;height:26px;margin:-13px 0 0 -13px;background:rgba(24,224,255,.35)}
+#cursor.grab{border-color:var(--amber);box-shadow:0 0 22px var(--amber)}
+#holo{position:fixed;left:0;top:0;width:124px;margin:-62px 0 0 -62px;padding:14px 8px;border-radius:14px;border:2px solid var(--amber);background:rgba(40,25,0,.55);box-shadow:0 0 34px rgba(255,182,39,.6);display:none;flex-direction:column;align-items:center;gap:6px;z-index:39;pointer-events:none;backdrop-filter:blur(4px)}
+#holo.show{display:flex}
+#holo .ico{font-size:48px}
+#holo .ico img{max-width:84px;max-height:64px;border-radius:4px}
+#holo .lbl{font-size:13px;color:var(--amber);max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fly{position:fixed;z-index:38;font-size:60px;pointer-events:none;filter:drop-shadow(0 0 16px var(--amber))}
+.fly img{max-width:90px;max-height:70px;border-radius:6px}
+
+#minicam{position:fixed;bottom:60px;left:16px;width:150px;height:112px;border-radius:12px;overflow:hidden;opacity:0;z-index:9;box-shadow:0 0 0 1px rgba(24,224,255,.35);transition:opacity .3s;pointer-events:none}
+#minicam.show{opacity:.85}
+#minicam video,#minicam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#minicam video{opacity:.45;filter:saturate(.3)}
+#gestTxt{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:12px;color:var(--cyan2);text-shadow:0 0 4px #000}
+
+/* ---------- cast receiver ---------- */
+#castView{position:fixed;inset:0;background:#000;z-index:50;display:none;align-items:center;justify-content:center}
+#castView.show{display:flex;animation:castIn .5s ease}
+@keyframes castIn{from{opacity:0;transform:scale(.85);filter:brightness(3) hue-rotate(40deg)}}
+#castView video{width:100%;height:100%;object-fit:contain}
+#castView .ctl{position:absolute;top:12px;right:12px;display:flex;gap:8px}
+#castView .ctl span{padding:8px 14px;border-radius:8px;color:var(--cyan);background:rgba(0,0,0,.5);opacity:.4;cursor:pointer}
+#castView .ctl span.hv,#castView .ctl span:hover{opacity:1;background:rgba(24,224,255,.25)}
+#castFrom{position:absolute;top:16px;left:18px;font-family:Orbitron;font-size:13px;letter-spacing:2px;color:var(--cyan);opacity:.6}
+
+/* ---------- settings ---------- */
+#ask{position:fixed;inset:0;z-index:62;display:none;align-items:center;justify-content:center;background:rgba(2,5,10,.7);backdrop-filter:blur(6px)}
+#ask.show{display:flex}
+#settings{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(2,5,10,.75);backdrop-filter:blur(8px)}
+#settings.show{display:flex}
+.sp{width:min(600px,94vw);max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:30px;border-radius:18px;background:rgba(4,14,24,.9);box-shadow:0 0 0 1px rgba(24,224,255,.25),0 0 60px rgba(24,224,255,.2)}
+.logo{font-family:Orbitron;font-weight:700;font-size:30px;letter-spacing:6px;color:var(--cyan);text-shadow:0 0 16px rgba(24,224,255,.7);text-align:center}
+.logo span{color:var(--amber)}
+.mc{font-family:Orbitron;font-size:13px;letter-spacing:3px;color:var(--dim);text-align:center}
+.mc b{display:block;font-size:34px;letter-spacing:8px;color:#fff;text-shadow:0 0 14px var(--cyan);margin-top:4px;user-select:text}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sp label{display:flex;flex-direction:column;gap:6px;font-size:15px;color:var(--dim)}
+.sp label.chk{flex-direction:row;align-items:center;gap:10px;color:var(--txt)}
+.sp label.row{flex-direction:row;align-items:center;gap:10px;color:var(--txt)}
+.sp input.txt{font-family:"Rajdhani",sans-serif;font-size:18px;font-weight:600;letter-spacing:1px;background:rgba(0,0,0,.5);color:var(--cyan2);border:1px solid rgba(24,224,255,.35);border-radius:8px;padding:10px;outline:none;text-align:center}
+.sp input[type=checkbox]{width:18px;height:18px;accent-color:var(--cyan)}
+.sp select{font-family:inherit;font-size:15px;background:#06121e;color:var(--txt);border:1px solid rgba(24,224,255,.35);border-radius:6px;padding:6px 10px}
+.btns{display:flex;gap:10px;justify-content:center;margin-top:6px}
+button{font-family:inherit;font-weight:600;cursor:pointer;color:var(--cyan2);background:rgba(24,224,255,.08);border:1px solid rgba(24,224,255,.35);border-radius:8px;padding:10px 18px;font-size:16px}
+button:hover{background:rgba(24,224,255,.18)}
+button.primary{background:var(--cyan);color:#001018;border-color:var(--cyan)}
+.tip{margin:0;font-size:13px;color:var(--dim);text-align:center}
+
+#toasts{position:fixed;top:72px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:70;align-items:center;pointer-events:none}
+.toast{background:rgba(5,15,25,.94);border:1px solid var(--cyan);padding:9px 18px;border-radius:10px;font-size:15px;box-shadow:0 0 20px rgba(24,224,255,.3);animation:tin .2s}
+.toast.err{border-color:var(--red)} .toast.ok{border-color:var(--green)}
+@keyframes tin{from{opacity:0;transform:translateY(-8px)}}
+
+/* ---------- standalone (versi PowerShell / Edge) ---------- */
+body.standalone{background:
+  radial-gradient(ellipse at 50% 120%,rgba(24,224,255,.16),transparent 55%),
+  linear-gradient(rgba(24,224,255,.035) 1px,transparent 1px) 0 0/48px 48px,
+  linear-gradient(90deg,rgba(24,224,255,.035) 1px,transparent 1px) 0 0/48px 48px,#03060c}
+body.standalone #orb{bottom:28px}
+body.standalone #minicam{bottom:16px}
+
+/* ---------- PC online ---------- */
+#roster{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:none;gap:12px;z-index:30;align-items:center}
+body.showRoster #roster,body.dragging #roster{display:flex}
+#roster .lead{font-family:Orbitron;font-size:11px;letter-spacing:2px;color:var(--dim)}
+.chip{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:30px;background:rgba(4,16,28,.85);
+  box-shadow:0 0 0 1px rgba(24,224,255,.35),0 0 16px rgba(24,224,255,.2);font-size:15px;color:var(--txt);cursor:pointer;transition:.15s}
+.chip b{font-family:Orbitron;font-size:12px;letter-spacing:1px}
+.chip .d{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.chip.nocam{opacity:.8}
+.chip.hv{transform:scale(1.15);box-shadow:0 0 0 2px var(--amber),0 0 30px rgba(255,182,39,.6);color:#fff}
+body.dragging .chip{padding:12px 22px;font-size:17px}
+
+/* ---------- banners ---------- */
+.banner{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:35;display:none;align-items:center;gap:14px;
+  padding:14px 26px;border-radius:16px;background:rgba(30,20,0,.85);box-shadow:0 0 0 1px var(--amber),0 0 40px rgba(255,182,39,.45);
+  font-size:18px;color:#fff;max-width:80vw;backdrop-filter:blur(6px)}
+.banner.show{display:flex;animation:tin .25s}
+.banner .big{font-size:40px}
+.banner small{display:block;color:var(--amber);font-size:14px;margin-top:2px}
+.banner.in{top:90px;bottom:auto;background:rgba(0,20,30,.88);box-shadow:0 0 0 1px var(--cyan),0 0 40px rgba(24,224,255,.45)}
+.banner.in small{color:var(--cyan2)}
+.banner.in.catch{box-shadow:0 0 0 2px var(--amber),0 0 60px rgba(255,182,39,.7)}
+#holo .sub{font-size:11px;color:var(--cyan2)}
+#allowScreen{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:45;display:none;font-size:18px;padding:16px 26px}
+
+.sp .sec{font-family:Orbitron;font-size:11px;letter-spacing:3px;color:var(--cyan);margin-top:6px;border-top:1px solid rgba(24,224,255,.2);padding-top:12px}
+.sp textarea{font-family:Consolas,monospace;font-size:14px;background:rgba(0,0,0,.5);color:var(--cyan2);border:1px solid rgba(24,224,255,.35);border-radius:8px;padding:8px;outline:none;resize:vertical}
+.sp input.txt[type=password],.sp input.txt[placeholder^="https"]{font-size:14px;text-align:left}
+.banner.mic{top:auto;bottom:40px;background:rgba(0,10,20,.9);box-shadow:0 0 0 1px var(--green),0 0 30px rgba(61,255,168,.35);font-size:16px;padding:10px 20px}
+.chip.mail{box-shadow:0 0 0 1px rgba(255,182,39,.5),0 0 14px rgba(255,182,39,.2)}
+.sp::-webkit-scrollbar{width:6px}.sp::-webkit-scrollbar-thumb{background:rgba(24,224,255,.35);border-radius:3px}.sp::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- zum ---------- */
+#vBody img.full{transform-origin:center center;transition:transform .06s linear;will-change:transform}
+.zbadge{display:none;font-family:Orbitron;font-size:12px;letter-spacing:1px;color:var(--green);padding:4px 10px;border-radius:20px;box-shadow:0 0 0 1px rgba(61,255,168,.5)}
+.zbadge.show{display:inline-block}
+
+/* ---------- orbit pengguna ---------- */
+#orbit{position:fixed;inset:0;z-index:27;display:none;pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(2,14,26,.78) 0%,rgba(2,8,16,.55) 55%,rgba(0,0,0,.25) 100%)}
+#orbit.show{display:block;animation:oin .45s ease}
+@keyframes oin{from{opacity:0;transform:scale(1.15);filter:blur(4px)}}
+.oring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;border:1px dashed rgba(24,224,255,.45);box-shadow:0 0 40px rgba(24,224,255,.12),inset 0 0 40px rgba(24,224,255,.08)}
+.oring.outer{border-color:rgba(255,182,39,.35);box-shadow:0 0 30px rgba(255,182,39,.08)}
+.ocore{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:170px;height:170px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;
+  background:radial-gradient(circle at 35% 30%,rgba(24,224,255,.35),rgba(3,16,28,.95) 70%);box-shadow:0 0 0 2px rgba(24,224,255,.5),0 0 60px rgba(24,224,255,.45);animation:pulse2 2.4s ease-in-out infinite}
+@keyframes pulse2{50%{box-shadow:0 0 0 2px rgba(24,224,255,.7),0 0 90px rgba(24,224,255,.6)}}
+.ocore .ico{font-size:46px}
+.ocore .lbl{font-family:Orbitron;font-size:12px;letter-spacing:1px;color:#fff;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.ocore .lbl small{display:block;font-family:Rajdhani;font-size:12px;color:var(--cyan2);letter-spacing:0;margin-top:3px}
+body.dragging .ocore{box-shadow:0 0 0 2px var(--amber),0 0 70px rgba(255,182,39,.6)}
+.planet{position:absolute;width:120px;margin:-36px 0 0 -60px;display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:auto;cursor:pointer;transition:filter .15s}
+.planet .av{position:relative;width:66px;height:66px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:Orbitron;font-weight:700;font-size:22px;color:#001018;
+  background:radial-gradient(circle at 32% 28%,#bff8ff,#18e0ff 45%,#035a72 100%);box-shadow:0 0 22px rgba(24,224,255,.7);transition:transform .15s,box-shadow .15s}
+.planet.off .av{background:radial-gradient(circle at 32% 28%,#ffe9b8,#c98a1a 50%,#4a3000 100%);box-shadow:0 0 16px rgba(255,182,39,.45);color:#1a1000}
+.planet .nm{font-size:15px;font-weight:600;color:#fff;text-shadow:0 1px 4px #000;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.planet .st{font-size:12px;color:var(--green);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.planet.off .st{color:var(--amber)}
+.planet .hb{position:absolute;right:-8px;top:-8px;font-size:20px;filter:drop-shadow(0 0 6px var(--amber))}
+.planet .ck{position:absolute;left:-6px;bottom:-4px;width:24px;height:24px;border-radius:50%;background:var(--green);color:#001;font-size:15px;display:none;align-items:center;justify-content:center;font-family:Rajdhani}
+.planet.hv .av{transform:scale(1.28);box-shadow:0 0 0 3px var(--amber),0 0 44px var(--amber)}
+.planet.marked .av{box-shadow:0 0 0 4px var(--green),0 0 40px var(--green)}
+.planet.marked .ck{display:flex}
+.planet.hit .av{animation:phit2 .8s ease}
+@keyframes phit2{30%{transform:scale(1.5);box-shadow:0 0 0 6px var(--green),0 0 80px var(--green)}}
+.ohint{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);font-size:16px;color:var(--cyan2);text-shadow:0 1px 4px #000;white-space:nowrap}
+body.orbitOn #roster{display:none!important}
+
+/* ---------- tanda: PC yang sedang memegang fail / penerima ditanda ---------- */
+.chip.hold{box-shadow:0 0 0 1px var(--amber),0 0 18px rgba(255,182,39,.5)}
+.chip.marked{box-shadow:0 0 0 2px var(--green),0 0 22px rgba(61,255,168,.6)}
+.chip.marked b::after{content:" ✓";color:var(--green)}
+.planet.hv .nm{margin-top:10px}
+#vBody:has(> img.full){overflow:hidden}
+
+/* ---------- ciri tambahan ---------- */
+.fx{display:none}
+body.f-search .fx-search{display:flex;align-items:center;gap:4px}
+body.f-history .fx-history,body.f-ink .fx-ink{display:inline-block}
+#q{font-family:inherit;font-size:14px;width:200px;background:rgba(0,0,0,.4);color:var(--txt);border:1px solid rgba(24,224,255,.3);border-radius:20px;padding:6px 12px;outline:none}
+#q:focus{border-color:var(--cyan)}
+.sp .chk.sub{margin-left:28px;font-size:14px;color:var(--dim)}
+button.mini{font-size:11px;padding:3px 10px;margin-left:10px;font-family:Rajdhani;letter-spacing:0;vertical-align:middle}
+.sp input[type=range]{flex:1;accent-color:var(--cyan)}
+
+#confirm{position:fixed;inset:0;z-index:65;display:none;align-items:center;justify-content:center;background:rgba(2,5,10,.55);backdrop-filter:blur(4px)}
+#confirm.show{display:flex;animation:tin .25s}
+.cf{display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 36px;border-radius:20px;background:rgba(4,14,24,.95);box-shadow:0 0 0 1px var(--amber),0 0 60px rgba(255,182,39,.35);max-width:min(560px,92vw);text-align:center}
+.cfi{font-size:64px}
+#cfText{font-size:20px;color:#fff}
+.cf .btns{display:flex;gap:16px}
+.cf .act{padding:14px 26px;border-radius:12px;font-size:20px;cursor:pointer;border:1px solid}
+.cf .act.yes{color:var(--green);border-color:rgba(61,255,168,.6)}
+.cf .act.no{color:var(--red);border-color:rgba(255,77,109,.6)}
+.cf .act.hv,.cf .act:hover{background:rgba(255,255,255,.1);transform:scale(1.06)}
+
+#history{top:9%;bottom:16%;right:6%;left:auto;width:min(620px,92vw);z-index:16}
+#histList{flex:1;overflow:auto;padding:4px 16px 16px}
+.hrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-size:14px;border-bottom:1px solid rgba(24,224,255,.08)}
+.hrow .ht{color:var(--dim);font-family:Orbitron;font-size:11px;width:44px}
+.hrow .hd{width:16px}.hrow.out .hd{color:var(--amber)}.hrow.in .hd{color:var(--green)}
+.hrow .hn{flex:1;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .hw{color:var(--cyan2);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .hm{color:var(--dim);font-size:12px;white-space:nowrap}
+.hrow .hs{color:var(--dim);font-size:12px}
+.hrow .act{padding:4px 10px;border-radius:8px;border:1px solid rgba(255,182,39,.5);color:var(--amber);cursor:pointer;white-space:nowrap}
+.hrow .act.hv,.hrow .act:hover{background:rgba(255,182,39,.15)}
+
+#clipCard{position:fixed;right:24px;top:90px;z-index:40;display:none;flex-direction:column;gap:10px;width:min(420px,90vw);padding:16px;border-radius:16px;background:rgba(4,14,24,.94);box-shadow:0 0 0 1px var(--cyan),0 0 40px rgba(24,224,255,.35)}
+#clipCard.show{display:flex;animation:pin .3s}
+#clipCard .ch{font-size:15px}
+#clipCard pre{margin:0;max-height:220px;overflow:auto;white-space:pre-wrap;font:14px/1.4 Consolas,monospace;color:#fff;background:rgba(0,0,0,.35);padding:10px;border-radius:8px}
+#clipCard img{max-width:100%;max-height:240px;border-radius:8px;align-self:center}
+#clipCard .cb{display:flex;gap:10px;justify-content:flex-end}
+#clipCard .act{padding:6px 14px;border-radius:8px;border:1px solid rgba(24,224,255,.45);color:var(--cyan);cursor:pointer}
+#clipCard .act.hv,#clipCard .act:hover{background:rgba(24,224,255,.18)}
+
+#ink{position:fixed;inset:0;z-index:56;pointer-events:none}
+#inkbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:57;display:none;align-items:center;gap:8px;padding:6px 10px;border-radius:30px;background:rgba(4,14,24,.9);box-shadow:0 0 0 1px rgba(24,224,255,.4)}
+#inkbar.show{display:flex}
+#inkbar .act{padding:6px 12px;border-radius:20px;cursor:pointer;font-size:14px;color:var(--txt)}
+#inkbar .act.on{background:var(--cyan);color:#001018}
+#inkbar .act.hv,#inkbar .act:hover{background:rgba(24,224,255,.2)}
+#inkbar small{color:var(--dim);padding-right:6px}
+body.dragging #inkbar{display:none}
+#lockBadge{position:fixed;left:16px;top:16px;z-index:58;display:none;padding:8px 16px;border-radius:20px;background:rgba(40,10,10,.88);box-shadow:0 0 0 1px var(--red);font-size:14px;color:#fff}
+#lockBadge.show{display:block}
+
+/* ---------- telefon / skrin kecil ---------- */
+@media (max-width: 760px){
+  #explorer{top:0;bottom:0;left:0;right:0;border-radius:0}
+  #viewer{top:0;bottom:0;left:0;right:0;border-radius:0}
+  #grid{grid-template-columns:repeat(auto-fill,96px);grid-auto-rows:110px;padding:6px 8px 80px}
+  .icon .ico{width:52px;height:52px;font-size:38px}.icon .ico img{max-width:52px;max-height:52px}
+  .icon .lbl{font-size:12px;max-width:92px}
+  .hp-head{flex-wrap:wrap;padding:10px 12px;gap:8px}
+  .hp-foot,#minicam{display:none}
+  #roster{top:auto;bottom:10px;left:8px;right:8px;transform:none;flex-wrap:wrap;justify-content:center}
+  body.standalone #roster{display:flex}
+  .chip{font-size:14px;padding:8px 12px}
+  #vName{max-width:60%}#vInfo{display:none}
+  #q{width:140px}
+  .banner{max-width:94vw;font-size:15px}
+  #orb{display:none}
+}
+
+/* --- keselamatan: pad kod simbol --- */
+#codePad{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,8,16,.72);z-index:60}
+#codePad.show{display:flex}
+#codePad .sp{background:rgba(6,20,34,.95);border:1px solid #18e0ff66;border-radius:18px;padding:22px 26px;text-align:center;box-shadow:0 0 40px #18e0ff33;max-width:480px}
+#cpMsg{font-size:16px;color:#d6f3ff}#cpMsg.err{color:#ff7a7a}
+#cpPick{display:flex;gap:14px;justify-content:center;margin:10px 0 14px}
+#cpPick span{width:58px;height:58px;border-radius:12px;border:2px dashed #18e0ff88;display:flex;align-items:center;justify-content:center;font-size:34px}
+#cpGrid{display:grid;grid-template-columns:repeat(3,86px);gap:12px;justify-content:center}
+#cpGrid .sym{font-size:46px;height:86px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:#0d2a40;border:1px solid #18e0ff44;cursor:pointer}
+#cpGrid .sym.hv,#cpGrid .sym:hover{background:#18e0ff33;border-color:#18e0ff}
+#codePad .btns{margin-top:16px}
+.banner b.code{color:#ffd166;letter-spacing:4px}
+/* --- fail dihantar: butang kawal --- */
+#sentDock{position:fixed;left:18px;bottom:18px;display:none;flex-direction:column;gap:8px;z-index:40}
+#sentDock.show{display:flex}
+#sentDock .sd{display:flex;align-items:center;gap:10px;background:rgba(6,20,34,.88);border:1px solid #18e0ff55;border-radius:12px;padding:8px 10px;color:#d6f3ff;font-size:14px;max-width:440px}
+#sentDock .sd>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#sentDock .act{padding:6px 10px;border-radius:8px;background:#0d3550;cursor:pointer;white-space:nowrap}
+#sentDock .act.x{background:transparent;opacity:.7}
+#sentDock .act.hv,#sentDock .act:hover{background:#18e0ff44}
+
+/* --- aplikasi web: terapung --- */
+.fx-float{display:none}
+body.can-float .fx-float{display:inline-block}
+body:not(.can-float) .web-only{display:none}
+body.pip{margin:0;background:#020b14;color:var(--txt,#d6f3ff);font-family:"Rajdhani","Segoe UI",sans-serif;overflow:hidden}
+body.pip #pipBox{display:flex;flex-direction:column;height:100vh}
+body.pip .pcam{position:relative;flex:1;min-height:120px}
+body.pip #minicam{position:absolute;inset:0;width:100%;height:100%;border-radius:0;opacity:1;bottom:auto;left:auto}
+body.pip #minicam video{opacity:.75;filter:none}
+body.pip #pipTxt{padding:6px 10px;font-size:14px;background:#061826;border-top:1px solid #18e0ff44;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.pip .pbtn{display:flex;gap:6px;padding:6px 8px;background:#061826}
+body.pip .pbtn .act{flex:1;text-align:center;padding:6px;border-radius:8px;background:#0d3550;cursor:pointer;font-size:13px}
+body.pip .pbtn .act:hover{background:#18e0ff44}
+body.pip #codePad .sp,body.pip #confirm .cf{padding:10px 12px;max-width:none;width:calc(100% - 16px);box-sizing:border-box}
+body.pip #cpGrid{grid-template-columns:repeat(3,64px);gap:6px}
+body.pip #cpGrid .sym{height:56px;font-size:32px}
+body.pip #cpPick span{width:40px;height:40px;font-size:24px}
+body.pip #codePad .logo{font-size:15px!important}
+body.pip #incoming{left:6px;right:6px;top:6px;transform:none;max-width:none;font-size:13px}
+body.pip #toasts{left:6px;right:6px;bottom:44px;top:auto;transform:none}
+body.pip #toasts .toast{font-size:12px;padding:6px 10px}
+
+</style>
+<script>
+// Penyesuai platform: versi WEB (GitHub Pages, Chrome / Edge sahaja)
+// Akses fail melalui File System Access API: pengguna "Sambung Folder" sekali (klik tetikus),
+// kebenaran disimpan untuk lawatan seterusnya.
+(() => {
+  const ROOM = "wave-8c7b177d";            // sama dengan versi PowerShell & exe, jadi semua versi boleh berhubung
+  const CDN = "https://cdn.jsdelivr.net/npm/";
+  const MODEL = "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
+  const RECV_DIR = "GestureCast Diterima";
+
+  /* ---------- IndexedDB kecil (simpan folder yang disambung) ---------- */
+  const idb = {
+    _db: null,
+    open(){ return this._db ||= new Promise((res, rej) => { const r = indexedDB.open("gesturecast-web", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+    async get(k){ const db = await this.open(); return new Promise((res, rej) => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+    async set(k, v){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
+  };
+
+  let roots = [];                     // { name, handle, ok }
+  const mem = new Map();              // fail diterima tanpa folder: id -> File
+  let memSeq = 0, recvSeq = 0;
+  const sessions = {};
+  const urls = new Map();             // cache object URL (path -> url)
+
+  const needClick = () => { const e = new Error("NEED_CLICK"); e.needClick = true; return e; };
+  const mobile = !window.showDirectoryPicker || matchMedia("(pointer:coarse)").matches;
+  function loadJSZip(){ return window.JSZip ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = CDN + "jszip@3.10.1/dist/jszip.min.js"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
+  function pickFiles(cam){
+    return new Promise(res => {
+      const i = document.createElement("input"); i.type = "file";
+      if(cam){ i.accept = "image/*"; i.capture = "environment"; } else i.multiple = true;
+      i.onchange = () => res([...i.files]); i.click();
+    });
+  }
+  const active = () => !!(navigator.userActivation && navigator.userActivation.isActive);
+
+  async function loadRoots(){
+    let saved = [];
+    try{ saved = (await idb.get("roots")) || []; }catch{}
+    roots = [];
+    for(const h of saved){
+      let ok = false;
+      try{ ok = (await h.queryPermission({ mode: "readwrite" })) === "granted"; }catch{}
+      roots.push({ name: h.name, handle: h, ok });
+    }
+  }
+  const ready = loadRoots();
+  const saveRoots = () => idb.set("roots", roots.map(r => r.handle));
+
+  // laluan maya: "r:<n>/folder/fail"  atau  "m:<id>" (fail diterima dalam memori)
+  function parse(p){
+    if(p.startsWith("m:")) return { mem: p.slice(2) };
+    const m = /^r:(\d+)(\/.*)?$/.exec(p);
+    if(!m) throw new Error("Laluan tidak sah");
+    return { root: +m[1], parts: (m[2] || "").split("/").filter(Boolean) };
+  }
+  async function resolve(p){
+    const x = parse(p);
+    const r = roots[x.root];
+    if(!r || !r.ok) throw new Error("Folder belum disambung");
+    let h = r.handle;
+    for(let i = 0; i < x.parts.length; i++){
+      const name = x.parts[i];
+      try{ h = await h.getDirectoryHandle(name); }
+      catch{ if(i < x.parts.length - 1) throw new Error("Tidak dijumpai: " + name); h = await h.getFileHandle(name); }
+    }
+    return h;
+  }
+  async function getFile(p){
+    const x = parse(p);
+    if(x.mem != null){ const f = mem.get(x.mem); if(!f) throw new Error("Fail tiada lagi"); return f; }
+    const h = await resolve(p);
+    if(h.kind !== "file") throw new Error("Ini folder");
+    return h.getFile();
+  }
+  async function uniqueName(dir, name){
+    const dot = name.lastIndexOf("."), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+    for(let i = 0; i < 500; i++){
+      const n = i ? `${base} (${i})${ext}` : name;
+      try{ await dir.getFileHandle(n); }catch{ return n; }
+    }
+    return `${base} ${Date.now()}${ext}`;
+  }
+
+  window.GC = {
+    overlay: false,
+    ui: {
+      openLabel: "⬇ Muat turun",
+      moveLabel: "Pindah fail (fail asal DIPADAM terus dari folder selepas berjaya dihantar; versi web tiada Recycle Bin)",
+      hideAutoStart: true, hideReceiveDir: true, hideQuit: true,
+      tip: "Fail diterima disimpan dalam folder pertama yang disambung › \"" + RECV_DIR + "\". Tekan F11 untuk skrin penuh.",
+    },
+    lib: (pkg, ver, file) => `${CDN}${pkg}@${ver}/${file}`,
+    fileUrl: () => "",
+    async fileUrlAsync(p){
+      if(urls.has(p)) return urls.get(p);
+      const u = URL.createObjectURL(await getFile(p));
+      urls.set(p, u);
+      if(urls.size > 400){ const [k, v] = urls.entries().next().value; URL.revokeObjectURL(v); urls.delete(k); }
+      return u;
+    },
+    displayPath(p){
+      try{ const x = parse(p); if(x.mem != null) return "Fail sesi ini"; return [roots[x.root]?.name, ...x.parts].join(" › "); }catch{ return p; }
+    },
+    async info(){
+      let name = localStorage.getItem("gc_web_default");
+      if(!name){ name = (mobile ? "Telefon-" : "PC-") + Math.random().toString(36).slice(2, 6).toUpperCase(); localStorage.setItem("gc_web_default", name); }
+      return { name, room: ROOM };
+    },
+    async places(){
+      await ready;
+      const places = [], actions = [];
+      roots.forEach((r, i) => {
+        if(r.ok) places.push({ name: r.name, path: "r:" + i, icon: "📁" });
+        else actions.push({ id: "reconnect:" + i, name: r.name + " (klik untuk sambung semula)", icon: "🔒" });
+      });
+      if(mem.size) places.push({ name: "Fail sesi ini", path: "m:", icon: "📥" });
+      if(mobile){ actions.push({ id: "pick", name: "Pilih fail", icon: "📱" }); actions.push({ id: "camera", name: "Ambil gambar", icon: "📷" }); }
+      if(window.showDirectoryPicker) actions.push({ id: "connect", name: roots.length ? "Tambah Folder" : "Sambung Folder", icon: "➕" });
+      return { places, drives: [], actions };
+    },
+    async addFiles(files){ for(const f of files) mem.set(String(++memSeq), f); },
+    async runAction(id){
+      if(!active()) throw needClick();
+      if(id === "pick" || id === "camera"){                    // telefon: pilih fail / ambil gambar
+        for(const f of await pickFiles(id === "camera")) mem.set(String(++memSeq), f);
+        return;
+      }
+      if(!window.showDirectoryPicker) throw new Error("Browser ini tak sokong akses folder. Guna Chrome atau Edge di komputer.");
+      if(id === "connect"){
+        const h = await window.showDirectoryPicker({ mode: "readwrite", startIn: "desktop" });
+        for(const r of roots){ if(await r.handle.isSameEntry(h)){ r.ok = true; return; } }
+        roots.push({ name: h.name, handle: h, ok: true });
+        await saveRoots();
+      } else if(id.startsWith("reconnect:")){
+        const r = roots[+id.split(":")[1]];
+        if(r) r.ok = (await r.handle.requestPermission({ mode: "readwrite" })) === "granted";
+      }
+    },
+    async list(p){
+      if(p === "m:") return [...mem.entries()].map(([id, f]) => ({ name: f.name, path: "m:" + id, dir: false }));
+      const h = await resolve(p);
+      const out = [];
+      for await (const [name, e] of h.entries()){
+        if(name.startsWith(".") || /^(desktop\.ini|thumbs\.db|~\$.*)$/i.test(name) || name.endsWith(".crswap")) continue;
+        out.push({ name, path: p + "/" + name, dir: e.kind === "directory" });
+      }
+      return out;
+    },
+    async stat(p){
+      const x = parse(p);
+      if(x.mem == null){ const h = await resolve(p); if(h.kind === "directory") return { size: 0, dir: true }; }
+      return { size: (await getFile(p)).size, dir: false };
+    },
+    read: async (p, offset, len) => new Uint8Array(await (await getFile(p)).slice(offset, offset + len).arrayBuffer()),
+    readAll: async p => new Uint8Array(await (await getFile(p)).arrayBuffer()),
+    async trash(p){                    // versi web: padam terus (tiada Recycle Bin dalam browser)
+      const x = parse(p);
+      if(x.mem != null){ mem.delete(x.mem); return true; }
+      const name = x.parts.pop();
+      const parent = await resolve("r:" + x.root + (x.parts.length ? "/" + x.parts.join("/") : ""));
+      await parent.removeEntry(name, { recursive: true });
+      const u = urls.get(p); if(u){ URL.revokeObjectURL(u); urls.delete(p); }
+      return true;
+    },
+    async open(p){                     // browser tak boleh lancar Word/Excel: muat turun salinan
+      const f = await getFile(p);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      return "";
+    },
+    async recvBegin(name){
+      await ready;
+      const id = ++recvSeq;
+      const i = roots.findIndex(r => r.ok);
+      if(i >= 0){
+        try{
+          const dir = await roots[i].handle.getDirectoryHandle(RECV_DIR, { create: true });
+          const n = await uniqueName(dir, name);
+          const fh = await dir.getFileHandle(n, { create: true });
+          sessions[id] = { w: await fh.createWritable(), path: `r:${i}/${RECV_DIR}/${n}`, name: n };
+          return id;
+        }catch(e){ console.warn("simpan ke folder gagal, guna memori", e); }
+      }
+      sessions[id] = { parts: [], name };
+      return id;
+    },
+    async recvWrite(id, data){
+      const s = sessions[id]; if(!s) throw new Error("tiada sesi");
+      if(s.w) await s.w.write(data); else s.parts.push(data);
+    },
+    async recvEnd(id){
+      const s = sessions[id]; if(!s) throw new Error("tiada sesi");
+      delete sessions[id];
+      if(s.w){ await s.w.close(); return { path: s.path, name: s.name, opened: false, view: true }; }
+      const mid = String(++memSeq);
+      mem.set(mid, new File(s.parts, s.name));
+      return { path: "m:" + mid, name: s.name, opened: false, view: true };
+    },
+    async unzip(p){                    // ekstrak folder yang diterima ke sebelah fail zip
+      const x = parse(p);
+      if(x.mem != null) throw new Error("sambung folder dahulu untuk menerima folder");
+      await loadJSZip();
+      const zip = await window.JSZip.loadAsync(await (await getFile(p)).arrayBuffer());
+      const zipName = x.parts.pop(), base = zipName.replace(/\.zip$/i, "");
+      const parentPath = "r:" + x.root + (x.parts.length ? "/" + x.parts.join("/") : "");
+      const parent = await resolve(parentPath);
+      let dirName = base;
+      for(let i = 1; i < 500; i++){ try{ await parent.getDirectoryHandle(dirName); dirName = `${base} (${i})`; }catch{ break; } }
+      const dir = await parent.getDirectoryHandle(dirName, { create: true });
+      for(const [rel, entry] of Object.entries(zip.files)){
+        const parts = rel.split("/").filter(t => t && t !== "." && t !== "..");
+        if(!parts.length) continue;
+        let d = dir;
+        for(let i = 0; i < (entry.dir ? parts.length : parts.length - 1); i++) d = await d.getDirectoryHandle(parts[i], { create: true });
+        if(!entry.dir){ const w = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable(); await w.write(await entry.async("uint8array")); await w.close(); }
+      }
+      await parent.removeEntry(zipName);
+      return { path: parentPath + "/" + dirName, name: dirName };
+    },
+    async clipRead(){
+      if(navigator.clipboard?.read){
+        try{
+          for(const it of await navigator.clipboard.read()){
+            if(it.types.includes("image/png")) return { text: "", image: new Uint8Array(await (await it.getType("image/png")).arrayBuffer()) };
+            if(it.types.includes("text/plain")) return { text: await (await it.getType("text/plain")).text(), image: null };
+          }
+        }catch{}
+      }
+      return { text: await navigator.clipboard.readText(), image: null };
+    },
+    async clipWrite({ text, image }){
+      if(image && window.ClipboardItem){ await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([image], { type: "image/png" }) })]); return; }
+      await navigator.clipboard.writeText(text || "");
+    },
+    async recvAbort(id){ const s = sessions[id]; delete sessions[id]; try{ await s?.w?.abort(); }catch{} },
+    async getSettings(){
+      let s = {}; try{ s = JSON.parse(localStorage.getItem("gc_web_settings") || "{}"); }catch{}
+      return { moveMode: false, autoOpen: true, receiveDir: "desktop", autoStart: false, ...s };
+    },
+    async setSettings(patch){
+      const s = { ...(await this.getSettings()), ...patch };
+      delete s.autoStart; localStorage.setItem("gc_web_settings", JSON.stringify(s));
+      return this.getSettings();
+    },
+    quit(){},
+    async faceSource(){ const b = CDN + "@vladmandic/face-api@1.7.15/"; return { lib: b + "dist/face-api.esm.js", models: b + "model" }; },
+    async visionSource(){
+      const base = CDN + "@mediapipe/tasks-vision@0.10.14/";
+      let model;
+      try{
+        const c = await caches.open("gc-model");
+        let r = await c.match(MODEL);
+        if(!r){ await c.add(MODEL); r = await c.match(MODEL); }
+        model = new Uint8Array(await r.arrayBuffer());
+      }catch{ model = new Uint8Array(await (await fetch(MODEL)).arrayBuffer()); }
+      return { bundle: base + "vision_bundle.mjs", loader: base + "wasm/vision_wasm_internal.js", binary: base + "wasm/vision_wasm_internal.wasm", model };
+    },
+    async captureScreen(fromClick){
+      if(!fromClick && !active()) throw needClick();
+      return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+    },
+  };
+})();
+
+// aplikasi boleh pasang (PWA): daftar service worker bila dihoskan (https / localhost)
+if("serviceWorker" in navigator && /^(https:|http:\/\/(localhost|127\.0\.0\.1))/.test(location.href))
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(e => console.warn("sw:", e.message)));
+
+</script>
+</head>
+<body>
+
+<!-- butang Explorer terapung -->
+<div id="orb" class="ia" data-act="explorer"><div class="ring"></div><div class="ic">📂</div><div class="tx">EXPLORER</div></div>
+
+<!-- PC online (juga sasaran drop alternatif) -->
+<div id="roster" class="ia"></div>
+
+<!-- banner status drag -->
+<div id="flight" class="banner"></div>
+<div id="incoming" class="banner in"></div>
+<div id="mic" class="banner mic"></div>
+
+<!-- hologram explorer -->
+<div id="explorer" class="holo-panel ia">
+  <div class="hp-head">
+    <div id="crumbs"></div>
+    <div class="hp-right"><span class="dot" id="netDot"></span><span id="meName" class="mono"></span><span class="fx fx-search"><input id="q" placeholder="🔎 Cari fail… (Enter)"><span class="hbtn" data-act="search-voice" title="Cari dengan suara">🎤</span></span>
+      <span class="hbtn fx fx-history" data-act="history" title="Sejarah pemindahan">🕘</span>
+      <span class="hbtn fx fx-ink" data-act="ink-toggle" title="Laser / lukis">🖊️</span>
+      <span class="hbtn fx fx-float" data-act="float" title="Mod terapung: gerakan terus aktif bila diminimumkan">📌</span>
+      <span class="hbtn" data-act="orbit" title="Orbit pengguna (🙌 dua tapak tangan)">🪐</span><span class="hbtn" data-act="settings">⚙</span><span class="hbtn" data-act="close-explorer">✕</span></div>
+  </div>
+  <div id="grid"></div>
+  <div id="empty"></div>
+  <div class="hp-foot">🤏 cubit = buka · 🤏 tarik = skrol · ✊ genggam fail → kamera PC lain / sebut nama / campak ke 🪐 orbit → ✋ lepas · 🙌 dua tapak tangan = orbit · 🙌 / 🤏 dua jari = zum · ✌️ kembali · 👎 henti cast</div>
+</div>
+
+<!-- hologram viewer -->
+<div id="viewer" class="holo-panel ia">
+  <div class="hp-head">
+    <div id="vName"></div><div id="vInfo"></div>
+    <span id="vZoom" class="zbadge"></span>
+    <span class="hbtn" data-act="open-native">↗ Buka dalam app</span>
+    <span class="hbtn" data-act="close-viewer">✕</span>
+  </div>
+  <div id="vBody"></div>
+</div>
+
+<!-- orbit pengguna -->
+<div id="orbit">
+  <div id="ring1" class="oring"></div><div id="ring2" class="oring outer"></div>
+  <div id="orbitCore" class="ocore"></div>
+  <div id="planets"></div>
+  <div id="orbitHint" class="ohint"></div>
+</div>
+
+<!-- sejarah -->
+<div id="history" class="holo-panel ia">
+  <div class="hp-head"><div class="mono" style="color:#fff">🕘 SEJARAH</div><div class="hp-right"><span class="hbtn" data-act="hist-close">✕</span></div></div>
+  <div id="histList"></div>
+</div>
+
+<!-- pengesahan terima / tolak -->
+<div id="codePad" class="ia">
+  <div class="sp">
+    <div class="logo" style="font-size:20px">🔐 SAHKAN PENERIMA</div>
+    <p class="tip" id="cpMsg"></p>
+    <div id="cpPick"></div>
+    <div id="cpGrid"></div>
+    <div class="btns"><span class="act" data-act="code-x">Batal</span></div>
+  </div>
+</div>
+<div id="sentDock" class="ia"></div>
+<div id="confirm" class="ia">
+  <div class="cf">
+    <div id="cfIcon" class="cfi">📥</div>
+    <div id="cfText"></div>
+    <div class="btns"><span class="act yes" data-act="cf-yes" id="cfYes">👍 Terima</span><span class="act no" data-act="cf-no" id="cfNo">👎 Tolak</span></div>
+    <p class="tip">Tunjuk 👍 untuk terima atau 👎 untuk tolak (tahan sekejap)</p>
+  </div>
+</div>
+
+<!-- papan klip diterima -->
+<div id="clipCard" class="ia"></div>
+
+<!-- laser & lukis -->
+<canvas id="ink"></canvas>
+<div id="inkbar" class="ia">
+  <span class="act" data-act="ink-mode" data-mode="laser">🔴 Laser</span>
+  <span class="act" data-act="ink-mode" data-mode="pen">🖊️ Pen</span>
+  <span class="act" data-act="ink-clear">🧽 Padam</span>
+  <span class="act" data-act="ink-off">✕</span>
+  <small>☝️ telunjuk untuk lukis</small>
+</div>
+<div id="lockBadge">🔒 Isyarat dikunci · genggam 2 saat untuk buka</div>
+
+<!-- tangan -->
+<div id="cursor"></div>
+<div id="holo"><div class="ico"></div><div class="lbl"></div><div class="sub"></div></div>
+<div id="minicam"><video id="cam" playsinline muted></video><canvas id="overlay"></canvas><div id="gestTxt"></div></div>
+
+<button id="allowScreen" class="primary ia"></button>
+
+<!-- cast diterima -->
+<div id="castView" class="ia">
+  <div id="castFrom"></div>
+  <video id="castVideo" playsinline autoplay muted></video>
+  <div class="ctl"><span data-act="cast-sound" id="castSound">🔇 Bunyi</span><span data-act="close-cast">✕ Tutup</span></div>
+</div>
+
+<!-- tetapan -->
+<div id="settings" class="ia">
+  <div class="sp">
+    <div class="logo">GESTURE<span>CAST</span></div>
+    <div class="pair">
+      <label>Nama PC ini<input id="inName" class="txt" maxlength="24"></label>
+      <label>Kumpulan (sama di semua PC)<input id="inRoom" class="txt" maxlength="32"></label>
+    </div>
+    <p class="tip">PC dengan nama kumpulan yang sama akan saling nampak secara automatik.</p>
+    <label class="chk"><input type="checkbox" id="optMove"> Pindah fail (fail asal ke Recycle Bin selepas berjaya dihantar)</label>
+    <label class="chk"><input type="checkbox" id="optOpen"> Buka terus fail yang diterima</label>
+    <label class="chk"><input type="checkbox" id="optStart"> Mula bersama Windows</label>
+    <div class="sec">SUARA &amp; EMEL</div>
+    <label>Emel saya (supaya kawan boleh hantar terus kepada anda)<input id="inEmail" class="txt" type="email" placeholder="nama@contoh.com"></label>
+    <label class="chk"><input type="checkbox" id="optVoice"> Arahan suara semasa menggenggam (sebut nama penerima)</label>
+    <label class="row">Bahasa suara:
+      <select id="optLang"><option value="ms-MY">Bahasa Melayu</option><option value="en-US">English</option><option value="id-ID">Bahasa Indonesia</option></select>
+    </label>
+    <label>Kenalan: satu baris setiap orang, "Nama, emel"<textarea id="inContacts" rows="4" placeholder="Ali, ali@syarikat.com&#10;Siti Aminah, siti@gmail.com"></textarea></label>
+    <label>URL Peti Emel (Google Apps Script, untuk hantar kepada orang yang tidak online)<input id="inRelay" class="txt" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <div class="pair">
+      <label>Kunci peti emel<input id="inKey" class="txt" type="password"></label>
+      <label>URL portal web (pilihan)<input id="inPortal" class="txt" placeholder="https://…github.io/…/"></label>
+    </div>
+    <p class="tip">URL, kunci &amp; kenalan dikongsi automatik dengan PC lain dalam kumpulan anda.</p>
+    <div class="sec">KAWALAN</div>
+    <label class="row">Gerakan kursor:
+      <select id="optCursor"><option value="rel">Relatif: seperti tetikus (disyorkan)</option><option value="abs">Mutlak: ikut kedudukan tangan</option></select>
+    </label>
+    <label class="row">Kepekaan kursor: <input type="range" id="optSens" min="1" max="5" step="0.1"> <b id="sensVal"></b></label>
+    <label class="row">Fail / cast masuk:
+      <select id="optRecv"><option value="auto">Terus terima</option><option value="ask">Minta pengesahan (👍 terima / 👎 tolak)</option></select>
+    </label>
+    <div class="sec web-only">APLIKASI</div>
+    <p class="tip web-only" style="text-align:left" id="installTxt"></p>
+    <div class="web-only"><button id="btnInstall" class="mini" data-act="install" style="display:none">📲 Pasang GestureCast</button>
+      <button class="mini" data-act="float">📌 Mod terapung</button></div>
+    <div class="sec">KESELAMATAN</div>
+    <label class="row">Sahkan penerima (genggam → lepas di PC lain):
+      <select id="optVerify"><option value="face">Wajah sama di kedua-dua kamera, atau kod simbol (disyorkan)</option><option value="code">Kod simbol sahaja</option><option value="none">Tiada: sesiapa boleh tangkap (cara lama)</option></select>
+    </label>
+    <label class="chk"><input type="checkbox" id="optHide"> Sembunyikan "PC ini sedang mengangkat fail" dari PC lain</label>
+    <p class="tip" style="text-align:left">PC yang anda tanda dahulu (sebut nama, planet orbit atau nama PC di atas) sentiasa diterima tanpa pengesahan.</p>
+    <div class="sec">CIRI TAMBAHAN <button id="btnAllFeat" class="mini">Tanda semua</button></div>
+    <p class="tip" style="text-align:left">Semua mati secara lalai. Tanda yang anda mahu, kemudian Simpan.</p>
+    <div id="featList"></div>
+    <div class="sec">FAIL</div>
+    <label class="row">Simpan fail diterima ke:
+      <select id="optDir"><option value="desktop">Desktop</option><option value="downloads">Downloads</option><option value="documents">Documents</option></select>
+    </label>
+    <div class="btns"><button class="primary" id="btnSave">✓ Simpan</button><button id="btnQuit">Keluar app</button></div>
+    <p class="tip" id="tipKeys"></p>
+  </div>
+</div>
+
+<!-- kenalan baharu -->
+<div id="ask" class="ia">
+  <div class="sp">
+    <div class="logo" style="font-size:20px">PENERIMA BAHARU</div>
+    <p class="tip" id="askHeard" style="font-size:16px;color:#d6f3ff"></p>
+    <label>Nama<input id="askName" class="txt"></label>
+    <label>Emel<input id="askEmail" class="txt" type="email" placeholder="nama@contoh.com"></label>
+    <div class="btns"><button class="primary" id="askOk">✉️ Simpan &amp; Hantar</button><button id="askCancel">Batal</button></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<script type="module">
+// GestureCast – antara muka dikongsi (versi exe Electron & versi PowerShell/Edge)
+// Platform menyediakan window.GC (lihat platform.js / platform-ps.js).
+const gc = window.GC;
+
+/* ======================= CONFIG ======================= */
+const MAX_SLOTS = 16;               // maksimum PC dalam satu kumpulan
+const CHUNK = 64 * 1024;            // saiz mesej PeerJS
+const READ = 1024 * 1024;           // baca dari cakera 1MB setiap kali
+const MAX_ITEMS = 800;
+const DRAG_TIMEOUT = 25000;         // genggaman "di udara" dibatalkan selepas 25s
+const DECIDE_WINDOW = 700;          // tempoh kumpul tuntutan sebelum pilih PC sasaran
+const LIBS = {
+  peer:  ["peerjs", "1.5.5", "dist/peerjs.min.js"],
+  jszip: ["jszip", "3.10.1", "dist/jszip.min.js"],
+  docx:  ["docx-preview", "0.4.1", "dist/docx-preview.min.js"],
+  xlsx:  ["xlsx", "0.18.5", "dist/xlsx.full.min.js"],
+  pdf:   ["pdfjs-dist", "4.10.38", "build/pdf.min.mjs"],
+  pdfw:  ["pdfjs-dist", "4.10.38", "build/pdf.worker.min.mjs"],
+};
+const lib = k => gc.lib(...LIBS[k]);
+const fileSrc = async p => gc.fileUrlAsync ? gc.fileUrlAsync(p) : gc.fileUrl(p);
+const shownPath = p => gc.displayPath ? gc.displayPath(p) : p;
+const UI = gc.ui || {};
+
+/* ======================= HELPERS ======================= */
+const $ = s => document.querySelector(s) || (window.__pipDoc && window.__pipDoc.querySelector(s));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const fmtSize = b => b < 1024 ? b + " B" : b < 1048576 ? (b/1024).toFixed(1) + " KB" : b < 1073741824 ? (b/1048576).toFixed(1) + " MB" : (b/1073741824).toFixed(2) + " GB";
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+function toast(msg, kind = ""){ const t = document.createElement("div"); t.className = "toast " + kind; t.textContent = msg; $("#toasts").appendChild(t); setTimeout(() => t.remove(), 3500); }
+let lastHint = 0; function hint(m){ const n = Date.now(); if(n - lastHint > 2500){ lastHint = n; toast(m); } }
+const scripts = {};
+function loadScript(url){ return scripts[url] ||= new Promise((res, rej) => { const s = document.createElement("script"); s.src = url; s.onload = res; s.onerror = () => { delete scripts[url]; rej(new Error("Gagal muat " + url)); }; document.head.appendChild(s); }); }
+const cleanErr = e => String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+
+const EXT = {
+  img:["jpg","jpeg","png","gif","webp","bmp","svg","avif","ico","jfif"],
+  vid:["mp4","webm","mov","m4v","ogv","mkv"],
+  aud:["mp3","wav","ogg","m4a","aac","flac"],
+  pdf:["pdf"], word:["docx"], wordold:["doc","rtf"], excel:["xlsx","xls","xlsm","ods","csv"], ppt:["pptx","ppt","ppsx"],
+  txt:["txt","md","json","js","ts","html","htm","css","xml","log","ini","py","bat","ps1","yml","yaml","sql","cfg"],
+  zip:["zip","rar","7z"], exe:["exe","msi","lnk","url"],
+};
+const ICON = { clip:"📋", img:"🖼️", vid:"🎬", aud:"🎵", pdf:"📕", word:"📘", wordold:"📘", excel:"📗", ppt:"📙", txt:"📝", zip:"🗜️", exe:"⚙️", other:"📄", folder:"📁", screen:"🖥️" };
+const extOf = n => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(i + 1).toLowerCase() : ""; };
+const kindOf = n => { const e = extOf(n); for(const k in EXT) if(EXT[k].includes(e)) return k; return "other"; };
+
+/* ======================= STATE ======================= */
+const S = {
+  places: null, stack: [], items: [], explorerOpen: false, viewer: null,
+  screenStream: null, activeCast: null, incomingCall: null,
+  settings: {}, me: { name: "", room: "" }, hasCam: false,
+  myEmail: "", voiceOn: true, voiceLang: "ms-MY", relay: { url: "", key: "", portal: "" }, contacts: [],
+  remotes: new Map(), catchId: null,   // genggaman dari PC lain (boleh serentak)
+  doneDrags: new Map(),                // genggaman saya yang sudah selesai: id -> ke mana
+  casts: new Map(),                    // cast skrin keluar: pid -> panggilan
+  orbitOpen: false, orbitAuto: false,
+  vz: { s: 1, tx: 0, ty: 0 },          // zum paparan
+  feat: {}, recvMode: "auto", pullAuto: false, cursorMode: "rel", sens: 2.4,   // ciri tambahan (dimuat dari tetapan)
+  hist: [], inRecs: [], expect: new Map(), locked: false, inkOn: false, inkManual: false, orbitMode: null,
+  drag: null,        // drag tempatan: PC ini sumber
+  sec: { verify: "face", hide: true },  // keselamatan: pengesahan penerima & sembunyi penunjuk
+  catch: null, pad: null,              // PC penerima: cubaan tangkap & pad kod
+  sent: [], ctlGrant: new Set(), ctlOn: new Set(),   // fail dihantar & kawalan oleh penghantar
+};
+Object.defineProperty(S, "remote", { get: () => pickRemote() });
+const incoming = {};
+const acks = new Map();
+
+/* ======================= MOUSE (overlay click-through) ======================= */
+let mouseOn = false;
+function setInteractive(on, focus){ if(!gc.interactive) return; if(on !== mouseOn || focus){ mouseOn = on; gc.interactive(on, focus); } }
+document.addEventListener("mousemove", e => {
+  if($("#settings").classList.contains("show")) return setInteractive(true);
+  setInteractive(!!e.target.closest(".ia"));
+});
+document.addEventListener("click", e => {
+  const chip = e.target.closest("[data-drop],[data-contact]");
+  if(chip && S.orbitMode === "pull" && chip.dataset.drop){ requestPull(chip.dataset.drop); return; }
+  if(chip && S.viewer){ dropViewerOn(chip); return; }
+  if(chip){ hint("Buka fail dahulu, kemudian klik planet / nama untuk hantar"); return; }
+  const el = e.target.closest("[data-act]"); if(el) act(el);
+});
+window.addEventListener("keydown", e => {
+  if(e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if(e.key === "Escape"){ if(S.drag) endDrag("cancel"); else if(S.casts.size) stopCast(); else back(); }
+  if((e.key === "o" || e.key === "O") && !e.ctrlKey) toggleOrbit();
+  if(e.key === "/" && feat("search")){ e.preventDefault(); if(!S.explorerOpen) openExplorer(); setTimeout(() => $("#q").focus(), 50); }
+});
+
+/* ======================= PEER: kesan PC online automatik ======================= */
+// Setiap PC ambil ID "gcw-<kumpulan>-<n>" (n = 1..16) yang pertama kosong,
+// kemudian cuba sambung ke semua nombor lain. Tiada kod perlu dimasukkan.
+let peer = null, mySlot = 0, peerOpts = {};
+try{ peerOpts = JSON.parse(localStorage.getItem("gc_peer") || "{}"); }catch{}
+const peers = new Map();          // peerId -> { name, cam, conns:Set }
+const pending = {};
+const roomKey = () => (S.me.room || "gesturecast").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 32) || "gesturecast";
+const prefix = () => "gcw-" + roomKey() + "-";
+const myId = () => peer && peer.id;
+const slotOf = id => +String(id).split("-").pop() || 0;
+
+function liveConn(pid){ const p = peers.get(pid); if(!p) return null; for(const c of p.conns) if(c.open) return c; return null; }
+function broadcast(msg){ for(const pid of peers.keys()){ const c = liveConn(pid); if(c) try{ c.send(msg); }catch{} } }
+function sendPeer(pid, msg){ const c = liveConn(pid); if(c) try{ c.send(msg); return true; }catch{} return false; }
+const nameOf = pid => peers.get(pid)?.name || ("PC " + slotOf(pid));
+
+function startPeer(slot = 1){
+  if(peer){ try{ peer.destroy(); }catch{} }
+  peers.clear(); renderRoster();
+  if(slot > MAX_SLOTS){ toast("Kumpulan penuh (maks " + MAX_SLOTS + " PC)", "err"); return; }
+  const p = peer = new Peer(prefix() + slot, { debug: 1, ...peerOpts });
+  p.on("open", () => { if(p !== peer) return; mySlot = slot; $("#netDot").classList.add("on"); probe(); });
+  p.on("connection", c => setupConn(c));
+  p.on("call", handleIncomingCall);
+  p.on("disconnected", () => { if(p !== peer) return; $("#netDot").classList.remove("on"); if(!p.destroyed) setTimeout(() => { try{ p.reconnect(); }catch{} }, 1500); });
+  p.on("error", err => {
+    if(p !== peer) return;
+    if(err.type === "unavailable-id") setTimeout(() => startPeer(slot + 1), 150);      // nombor sudah diguna PC lain
+    else if(err.type === "peer-unavailable"){ const m = /gcw-[\w-]+/.exec(err.message || ""); if(m) pending[m[0]] = Date.now(); }
+    else if(["network","server-error","socket-error"].includes(err.type)) $("#netDot").classList.remove("on");
+    else console.warn("peer", err.type, err);
+  });
+}
+function probe(){
+  if(!peer || !peer.open) return;
+  const known = [...peers.keys()].map(slotOf);
+  const top = Math.min(MAX_SLOTS, Math.max(mySlot, ...known) + 3);
+  for(let k = 1; k <= top; k++){
+    const id = prefix() + k;
+    if(k === mySlot || liveConn(id)) continue;
+    if(pending[id] && Date.now() - pending[id] < 8000) continue;
+    pending[id] = Date.now();
+    setupConn(peer.connect(id, { reliable: true, metadata: { name: S.me.name, cam: S.hasCam } }));
+  }
+}
+setInterval(probe, 4000);
+
+function setupConn(conn){
+  const pid = conn.peer;
+  conn.on("open", () => {
+    let p = peers.get(pid);
+    const isNew = !p || !liveConn(pid);
+    if(!p){ p = { name: conn.metadata?.name || "", cam: !!conn.metadata?.cam, conns: new Set() }; peers.set(pid, p); }
+    p.conns.add(conn); delete pending[pid];
+    conn.send(helloMsg(pid));
+    if(isNew && p.name) toast("🟢 " + p.name + " online", "ok");
+    renderRoster();
+  });
+  conn.on("data", d => onData(d, pid, conn));
+  conn.on("close", () => {
+    const p = peers.get(pid); if(!p) return;
+    p.conns.delete(conn);
+    if(!liveConn(pid)){
+      peers.delete(pid);
+      closeCast(pid);
+      for(const r of [...S.remotes.values()]) if(r.from === pid) clearRemote(r.id);
+      toast("⚪ " + (p.name || "PC") + " offline");
+    }
+    renderRoster();
+  });
+  conn.on("error", e => console.warn("conn", e));
+}
+
+function renderRoster(){
+  const r = $("#roster");
+  const list = [...peers.entries()].filter(([pid]) => liveConn(pid));
+  let html = list.map(([pid, p]) => { const hold = holdingOf(pid);
+    return `<div class="chip${p.cam ? "" : " nocam"}${hold ? " hold" : ""}" data-drop="${pid}"><span class="d"></span>${isRoomPeer(pid) ? "" : "🌐 "}<b>${esc(p.name || "PC " + slotOf(pid))}</b>${hold ? " · ✊ " + esc(hold.name) : p.cam || !isRoomPeer(pid) ? "" : " · tiada kamera"}</div>`; }).join("");
+  if(S.drag){
+    const on = new Set(list.map(([, p]) => (p.email || "").toLowerCase()));
+    html += S.contacts.filter(c => !on.has(c.email.toLowerCase())).slice(0, 8).map(c => `<div class="chip mail" data-contact="${esc(c.email)}">✉️ <b>${esc(c.name)}</b></div>`).join("");
+  }
+  r.innerHTML = html
+    ? `<span class="lead">${S.drag ? (S.voiceOn ? "🎤 SEBUT NAMA, ATAU LEPAS DI SINI" : "ATAU LEPAS DI SINI") : "ONLINE"}</span>` + html
+    : `<span class="lead">MENCARI PC LAIN DALAM KUMPULAN "${esc(S.me.room)}"…</span>`;
+  $("#meName").textContent = S.me.name + (list.length ? `  ·  ${list.length} PC online` : "");
+  refreshMarks(); renderOrbit();
+}
+
+/* ======================= DRAG ANTARA PC (kamera tentukan sasaran) =======================
+   1. PC sumber (A): genggam fail → siar {t:"drag"} ke semua PC.
+   2. Tangan dibawa ke depan kamera PC B (masih genggam) → B tunjuk "menerima dari A".
+   3. B nampak tapak tangan dibuka → hantar {t:"claim", hand} ke A.
+   4. A kumpul tuntutan selama 0.7s; kamera yang paling dekat dengan tangan (tapak paling besar) menang.
+      Jika A sendiri yang nampak tangan dilepaskan paling dekat → batal.
+   5. A hantar {t:"grant"} kepada pemenang dan mula pindah fail / cast skrin. */
+function startDrag(grabbed){
+  const id = uid();
+  const v = S.sec.verify;
+  S.drag = { id, kind: grabbed.kind, item: grabbed, el: grabbed.el, claims: [], self: null, timer: null, decTimer: null, done: false, marks: new Map(),
+             v, tokens: new Map(), tries: new Map(), code: v === "none" ? null : pickCode(), faces: [], facePromise: null };
+  S.drag.timer = setTimeout(() => endDrag("timeout"), DRAG_TIMEOUT);
+  // mod sembunyi: PC lain tidak tahu nama fail / jenis sehingga penerima disahkan
+  broadcast(S.sec.hide ? { t: "drag", id, hid: 1, v, from: S.me.name } : { t: "drag", id, kind: grabbed.kind, name: grabbed.name, v, from: S.me.name });
+  if(v === "face") captureGrabFace(S.drag);
+  setTimeout(() => { if(S.drag?.id === id && G.state === "grab") holo.querySelector(".sub").textContent = dragSub(); }, 0);
+  document.body.classList.add("dragging"); renderRoster(); renderOrbit();
+  startVoice();
+}
+// tangan keluar / masuk semula kamera PC sumber → PC lain tahu genggaman mana yang sedang "di udara"
+function setAway(on){ const d = S.drag; if(d && !d.done) broadcast({ t: on ? "drag-away" : "drag-back", id: d.id }); }
+function showFlight(on){
+  const f = $("#flight");
+  if(on && S.drag){
+    const n = S.drag.marks.size;
+    f.innerHTML = `<span class="big">${itemIcon(S.drag.item)}</span><div>${esc(S.drag.item.name)} sedang diangkat${n ? ` · ${n} penerima ditanda` : ""}${S.drag.code ? ` · <b class="code">Kod ${codeTxt(S.drag.code)}</b>` : ""}<small>Bawa genggaman ke kamera PC sasaran &amp; buka tangan di sana${S.voiceOn ? ", atau sebut nama" : ""}</small></div>`;
+    f.classList.add("show");
+  } else f.classList.remove("show");
+}
+// --- sasaran: { type:"peer", pid, name } | { type:"contact", contact, name } ---
+function targetOfEl(el){
+  if(!el) return null;
+  if(el.dataset.drop) return { type: "peer", pid: el.dataset.drop, name: nameOf(el.dataset.drop) };
+  if(el.dataset.contact){ const c = contactByEmail(el.dataset.contact); return { type: "contact", contact: c, name: c.name }; }
+  return null;
+}
+const targetKey = t => t.type === "peer" ? "p:" + t.pid : "c:" + t.contact.email.toLowerCase();
+function dedupeTargets(list){ const m = new Map(); for(const t of list) m.set(targetKey(t), t); return [...m.values()]; }
+function toggleMark(el){
+  const d = S.drag, t = targetOfEl(el); if(!d || !t) return;
+  const k = targetKey(t);
+  if(d.marks.has(k)) d.marks.delete(k); else d.marks.set(k, t);
+  refreshMarks();
+  holo.querySelector(".sub").textContent = dragSub();
+}
+function refreshMarks(){
+  const keys = new Set(S.drag ? [...S.drag.marks.keys()] : []);
+  document.querySelectorAll("[data-drop],[data-contact]").forEach(el => { const t = targetOfEl(el); el.classList.toggle("marked", !!t && keys.has(targetKey(t))); });
+}
+function localRelease(){
+  const d = S.drag; if(!d || d.done) return;
+  const X = G.sx * innerWidth, Y = G.sy * innerHeight;
+  const chip = G.state === "grab" ? chipAt(X, Y) : null;
+  const fling = G.state === "grab" && S.orbitOpen && !chip ? flingTarget() : null;
+  G.state = "idle"; G.cool = performance.now() + 600;
+  hideHolo();
+  const targets = new Map(d.marks);
+  const t = targetOfEl(chip || fling);
+  if(t) targets.set(targetKey(t), t);
+  if(fling){ fling.classList.add("hit"); setTimeout(() => fling.classList.remove("hit"), 800); }
+  if(targets.size) return deliverTargets([...targets.values()], fling);
+  d.self = G.hand;
+  startDecision();
+}
+function onClaim(pid, d){
+  const dr = S.drag;
+  if(!dr || dr.done || dr.id !== d.id){                 // tuntutan lewat: beritahu PC itu
+    if(S.doneDrags.has(d.id)) sendPeer(pid, { t: "claim-late", id: d.id, ...S.doneDrags.get(d.id) });
+    return;
+  }
+  if(!d.tok || dr.tokens.get(pid) !== d.tok){ console.warn("tuntutan tanpa pengesahan dari", nameOf(pid)); return; }
+  dr.claims.push({ pid, hand: +d.hand || 0 });
+  startDecision();
+}
+function startDecision(){
+  const d = S.drag; if(!d || d.decTimer) return;
+  d.decTimer = setTimeout(() => {
+    const cands = d.claims.slice();
+    if(d.self != null) cands.push({ pid: null, hand: d.self });
+    if(!cands.length){ d.decTimer = null; return; }
+    cands.sort((a, b) => b.hand - a.hand);
+    if(cands[0].pid) decide(cands[0].pid); else endDrag("cancel");
+  }, DECIDE_WINDOW);
+}
+function noteDone(d, to){ S.doneDrags.set(d.id, { name: d.item.name, to }); if(S.doneDrags.size > 30) S.doneDrags.delete(S.doneDrags.keys().next().value); }
+function decide(pid, toEl){
+  const d = S.drag; if(!d || d.done) return;
+  noteDone(d, nameOf(pid));
+  d.done = true; clearTimeout(d.timer); clearTimeout(d.decTimer);
+  broadcast({ t: "drag-end", id: d.id, to: pid });
+  sendPeer(pid, { t: "grant", id: d.id, name: d.item.name, kind: d.kind });
+  finishDragUI();
+  flyOut(itemIcon(d.item), toEl);
+  sendTo(pid, d.item, d.el);
+}
+function endDrag(reason){
+  const d = S.drag; if(!d) return;
+  noteDone(d, reason === "voice" ? "kenalan" : null);
+  d.done = true; clearTimeout(d.timer); clearTimeout(d.decTimer);
+  broadcast({ t: "drag-end", id: d.id, to: null });
+  d.el?.classList.remove("held");
+  finishDragUI();
+  if(reason === "timeout") toast("Genggaman tamat masa, dibatalkan");
+  else if(reason === "cancel") toast("Dibatalkan");
+}
+function finishDragUI(){
+  stopVoice();
+  S.drag = null; G.state = "idle";
+  hideHolo(); showFlight(false);
+  document.body.classList.remove("dragging"); renderRoster(); renderOrbit();
+  if(S.orbitAuto) closeOrbit();
+}
+function sendTo(pid, item, el, opts){
+  if(item.kind === "screen"){ el?.classList.remove("held"); return castTo(pid); }
+  if(item.kind === "clip"){ el?.classList.remove("held"); return sendClip(pid); }
+  if(item.kind === "folder") return sendFolder(pid, item, el, opts);
+  return transfer(pid, item, el, opts);
+}
+// satu fail → beberapa penerima sekaligus
+function deliverTargets(list, toEl){
+  const d = S.drag; if(!d || d.done) return;
+  list = dedupeTargets(list);
+  if(list.length === 1){
+    const t = list[0];
+    if(t.type === "peer"){ speak("Hantar kepada " + t.name); return decide(t.pid, toEl); }
+    return deliverFromDrag(t.contact);
+  }
+  noteDone(d, list.length + " penerima");
+  d.done = true; clearTimeout(d.timer); clearTimeout(d.decTimer);
+  broadcast({ t: "drag-end", id: d.id, to: "multi" });
+  for(const t of list) if(t.type === "peer") sendPeer(t.pid, { t: "grant", id: d.id, name: d.item.name, kind: d.kind });
+  const item = d.item, el = d.el;
+  finishDragUI(); el?.classList.add("held");
+  flyOut(itemIcon(item), toEl);
+  speak(`Hantar kepada ${list.length} penerima`);
+  return sendMany(item, el, list);
+}
+async function sendMany(item, el, list){
+  const names = list.map(t => t.name).join(", ");
+  if(item.kind === "screen"){
+    el?.classList.remove("held");
+    const pids = [];
+    for(const t of list){ const pid = t.type === "peer" ? t.pid : await reachEmail(t.contact.email); if(pid) pids.push(pid); else toast(`${t.name} tidak online: cast dilangkau`, "err"); }
+    return castMany(pids);
+  }
+  if(item.kind === "clip"){
+    el?.classList.remove("held");
+    for(const t of list){ const pid = t.type === "peer" ? t.pid : await reachEmail(t.contact.email); if(pid) await sendClip(pid); else toast(`${t.name} tidak online: papan klip dilangkau`, "err"); }
+    return;
+  }
+  if(item.kind === "folder"){ try{ item = await buildZip(item); }catch(e){ el?.classList.remove("held"); toast("Folder gagal: " + cleanErr(e), "err"); return false; } }
+  const f = $("#flight"), prog = list.map(() => 0);
+  const show = () => {
+    const p = Math.round(prog.reduce((a, b) => a + b, 0) / list.length * 100);
+    f.innerHTML = `<span class="big">${itemIcon(item)}</span><div>${esc(item.name)} → ${list.length} penerima<small>${p}% · ${esc(names)}</small></div>`;
+    f.classList.add("show");
+  };
+  show();
+  const res = await Promise.all(list.map((t, i) => {
+    const opts = { noMove: true, quiet: true, onProgress: x => { prog[i] = x; show(); } };
+    return t.type === "peer" ? transfer(t.pid, item, null, opts) : deliverToContact(item, null, t.contact, opts);
+  }));
+  f.classList.remove("show");
+  const okN = res.filter(Boolean).length, allDirect = res.every(r => r === true);
+  if(okN === list.length && allDirect && S.settings.moveMode && gc.trash){
+    try{
+      await gc.trash(item.srcPath || item.path); el?.classList.add("gone");
+      if(S.viewer?.path === item.path) closeViewer();
+      setTimeout(() => S.explorerOpen && loadDir(false), 420);
+    }catch(e){ el?.classList.remove("held"); }
+    toast(`➜ ${item.name} dipindahkan ke ${okN} penerima`, "ok");
+  } else {
+    el?.classList.remove("held");
+    toast(okN === list.length ? `➜ ${item.name} dihantar ke ${okN} penerima` : `${item.name}: ${okN}/${list.length} penerima berjaya`, okN === list.length ? "ok" : "err");
+  }
+  return okN === list.length;
+}
+
+// --- PC penerima: boleh ada beberapa genggaman serentak dari PC berlainan ---
+function setRemote(pid, d){
+  const old = S.remotes.get(d.id); if(old) clearTimeout(old.timer);
+  S.remotes.set(d.id, { id: d.id, from: pid, fromName: d.from || nameOf(pid), name: d.name || "", kind: d.kind || "file", hid: !!d.hid, v: d.v || "none",
+    catching: false, away: false, awayAt: 0, t: Date.now(), timer: setTimeout(() => clearRemote(d.id), DRAG_TIMEOUT + 3000) });
+  renderIncoming(); renderRoster(); renderOrbit();
+}
+function setRemoteAway(id, away){ const r = S.remotes.get(id); if(!r) return; r.away = away; if(away) r.awayAt = Date.now(); renderIncoming(); }
+function clearRemote(id){
+  const r = S.remotes.get(id); if(!r) return;
+  clearTimeout(r.timer); S.remotes.delete(id);
+  if(S.catchId === id) S.catchId = null;
+  if(S.catch && !S.catch.released && !S.catch.ids.some(x => S.remotes.has(x))){ S.catch = null; if(G.state === "catch"){ G.state = "idle"; hideHolo(); } }
+  renderIncoming(); renderRoster(); renderOrbit();
+}
+// genggaman yang paling mungkin dibawa ke kamera ini = yang paling baru keluar dari kamera PC sumbernya
+function pickRemote(visibleOnly){
+  if(S.catchId && S.remotes.has(S.catchId)) return S.remotes.get(S.catchId);
+  const all = [...S.remotes.values()].filter(r => !visibleOnly || !r.hid || r.ok);
+  if(!all.length) return null;
+  all.sort((a, b) => (b.away - a.away) || (b.awayAt - a.awayAt) || (b.t - a.t));
+  return all[0];
+}
+const holdingOf = pid => [...S.remotes.values()].find(r => r.from === pid && (!r.hid || r.ok)) || null;
+function renderIncoming(msg){
+  const b = $("#incoming"), r = pickRemote(true);
+  if(msg){ b.innerHTML = msg; b.classList.add("show"); b.classList.remove("catch"); return; }
+  if(!r){ b.classList.remove("show", "catch"); return; }
+  const icon = itemIcon(r);
+  const more = [...S.remotes.values()].filter(x => !x.hid || x.ok).length - 1;
+  const extra = more > 0 ? ` · +${more} lagi sedang diangkat` : "";
+  b.innerHTML = r.catching
+    ? `<span class="big">${icon}</span><div>Tangkap! <b>${esc(r.name)}</b> dari ${esc(r.fromName)}<small>✋ Buka tangan untuk terima di PC ini${extra}</small></div>`
+    : `<span class="big">${icon}</span><div><b>${esc(r.fromName)}</b> sedang mengangkat <b>${esc(r.name)}</b><small>${S.hasCam ? "✊ Bawa genggaman ke kamera ini, kemudian ✋ lepas untuk terima" : "PC ini tiada kamera: lepaskan atas nama PC ini di skrin " + esc(r.fromName)}${extra}</small></div>`;
+  b.classList.toggle("catch", r.catching);
+  b.classList.add("show");
+}
+function startCatch(){
+  const all = [...S.remotes.values()]; if(!all.length) return;
+  const local = G.hoverEl?.dataset.act === "open" || (S.viewer && G.hoverPt) ? true : false;
+  const c = S.catch = { t: performance.now(), ids: all.map(r => r.id), pend: 0, ok: null, okDist: 9, released: false, hand: 0, sentT: 0, local };
+  G.state = "catch";
+  const vis = pickRemote(true);
+  if(vis){ S.catchId = vis.id; vis.catching = true; showHolo(itemIcon(vis), vis.name, "🔐 mengesahkan…"); renderIncoming(); }
+  probeSources(c, all);
+  // tangan atas fail PC ini & tiada genggaman jauh yang boleh disahkan → genggam fail tempatan seperti biasa
+  if(local){ setTimeout(() => maybeLocal(c), 1200); setTimeout(() => maybeLocal(c), 3500); }
+}
+function maybeLocal(c){
+  if(S.catch !== c || c.ok || c.released || G.state !== "catch" || !c.local) return;
+  if(c.pend || performance.now() - c.t < 1200) return;
+  if(c.ids.some(id => S.remotes.get(id)?.code)) return;          // ada genggaman yang boleh disahkan dengan kod
+  S.catch = null; S.catchId = null; G.state = "idle"; hideHolo(); renderIncoming();
+  if(!S.drag) tryGrab();
+}
+async function probeSources(c, list){
+  let f = null;
+  if(list.some(r => r.v === "face")) f = await faceNow().catch(() => null);
+  if(S.catch !== c) return;
+  const ff = f ? f.map(x => +x.toFixed(4)) : null;
+  for(const r of list){ c.pend++; sendPeer(r.from, { t: "probe", id: r.id, f: ff }); }
+  c.sentT = performance.now();
+  setTimeout(() => { if(S.catch === c){ c.pend = 0; if(c.released) finishClaim(); } }, 2500);
+}
+function onProbeRe(pid, d){
+  const c = S.catch, r = S.remotes.get(d.id);
+  if(!c || !c.ids.includes(d.id)) return;
+  c.pend = Math.max(0, c.pend - 1);
+  if(r && d.ok){
+    Object.assign(r, { tok: d.tok, ok: true, name: d.name || r.name, kind: d.kind || r.kind, fromName: d.from || r.fromName });
+    const dd = d.dist ?? 0, cur = c.ok && S.remotes.get(c.ok);
+    const newer = (a, b) => (a.away - b.away) || (a.awayAt - b.awayAt) || (a.t - b.t);   // paling baru keluar dari kamera sumber
+    if(!cur || dd < c.okDist - .02 || (Math.abs(dd - c.okDist) <= .02 && newer(r, cur) > 0)){
+      c.ok = d.id; c.okDist = dd; S.catchId = d.id; r.catching = true;
+      if(!c.released){ showHolo(itemIcon(r), r.name, "✔ disahkan · dari " + r.fromName); sfx("grab"); }
+      renderIncoming();
+    }
+  } else if(r){ r.code = !!d.code; r.why = d.why || ""; }
+  if(c.released && !c.pend) finishClaim();
+  else if(!c.pend) maybeLocal(c);
+}
+function cancelCatch(){
+  const r = S.remotes.get(S.catchId); if(r) r.catching = false;
+  S.catch = null; S.catchId = null; G.state = "idle"; hideHolo(); renderIncoming();
+}
+function sendClaim(){
+  const c = S.catch;
+  G.state = "idle"; G.cool = performance.now() + 800; hideHolo();
+  if(!c) return;
+  c.released = true; c.hand = G.hand;
+  if(!c.pend && c.sentT) finishClaim();
+  else renderIncoming(`<span class="big">🔐</span><div>Mengesahkan…</div>`);
+}
+function finishClaim(){
+  const c = S.catch; if(!c || c.done) return;
+  c.done = true; S.catch = null; S.catchId = null;
+  const r = c.ok && S.remotes.get(c.ok);
+  if(r){
+    r.catching = false;
+    sendPeer(r.from, { t: "claim", id: r.id, hand: c.hand, tok: r.tok });
+    renderIncoming(`<span class="big">⏳</span><div>Menerima <b>${esc(r.name)}</b>…<small>dari ${esc(r.fromName)}</small></div>`);
+    return;
+  }
+  for(const id of c.ids){ const x = S.remotes.get(id); if(x) x.catching = false; }
+  const codeable = c.ids.map(id => S.remotes.get(id)).filter(x => x && x.code);
+  if(codeable.length) return openCodePad(codeable, c.hand);
+  renderIncoming();
+  if(c.ids.some(id => { const x = S.remotes.get(id); return x && !x.hid; })) toast("🔒 Tidak disahkan: fail tidak dihantar ke PC ini", "err");
+}
+
+/* ======================= APLIKASI WEB: terapung, notifikasi, pasang, "Buka dengan" =======================
+   Mod terapung = tetingkap kecil sentiasa di atas (Document Picture-in-Picture, Edge/Chrome 116+).
+   Kamera & gelung pengesanan berpindah ke tetingkap itu, jadi gerakan terus berfungsi walaupun
+   tetingkap utama diminimumkan atau di belakang aplikasi lain (seperti versi exe). */
+const PIP = { win: null, home: new Map(), timer: 0 };
+const FLOAT_IDS = ["#minicam", "#codePad", "#confirm", "#incoming", "#toasts"];
+async function openFloat(){
+  if(!("documentPictureInPicture" in window)) return toast("Mod terapung perlukan Edge atau Chrome versi terkini", "err");
+  let w;
+  try{ w = await documentPictureInPicture.requestWindow({ width: 320, height: 300 }); }
+  catch(e){ return toast("Tak dapat buka mod terapung: " + e.message, "err"); }
+  PIP.win = w; window.__pipDoc = w.document;
+  for(const ss of document.styleSheets){
+    try{ const st = w.document.createElement("style"); st.textContent = [...ss.cssRules].map(r => r.cssText).join("\n"); w.document.head.append(st); }catch{}
+  }
+  w.document.title = "GestureCast";
+  w.document.body.className = "pip";
+  w.document.body.innerHTML = `<div id="pipBox"><div class="pcam"></div><div id="pipTxt">✋ GestureCast aktif</div>
+    <div class="pbtn"><span class="act" data-act="pip-open">⤢ Buka penuh</span><span class="act" data-act="float">✕ Tutup terapung</span></div></div>`;
+  for(const id of FLOAT_IDS){
+    const el = document.querySelector(id); if(!el) continue;
+    PIP.home.set(id, { parent: el.parentNode, next: el.nextSibling });
+    (id === "#minicam" ? w.document.querySelector(".pcam") : w.document.body).append(el);
+  }
+  $("#minicam").classList.add("show");
+  video.play().catch(() => {});
+  w.document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if(el){ e.preventDefault(); act(el); } });
+  w.addEventListener("pagehide", restoreFloat);
+  PIP.timer = setInterval(pipStatus, 400);
+  document.body.classList.add("floating");
+  if(window.Notification && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+  toast("📌 Mod terapung: gerakan tangan terus aktif walaupun GestureCast diminimumkan", "ok");
+}
+function closeFloat(){ try{ PIP.win?.close(); }catch{} restoreFloat(); }
+function restoreFloat(){
+  if(!PIP.win) return;
+  clearInterval(PIP.timer);
+  for(const [id, h] of PIP.home){
+    const el = window.__pipDoc.querySelector(id); if(!el) continue;
+    h.parent.insertBefore(el, h.next && h.next.parentNode === h.parent ? h.next : null);
+  }
+  PIP.home.clear(); PIP.win = null; window.__pipDoc = null;
+  $("#minicam").classList.toggle("show", !!(S.explorerOpen && S.hasCam));
+  video.play().catch(() => {});
+  document.body.classList.remove("floating");
+}
+function pipStatus(){
+  const t = PIP.win && window.__pipDoc.querySelector("#pipTxt"); if(!t) return;
+  const g = ($("#gestTxt")?.textContent || "").trim();
+  const st = S.locked ? "🔒 Dikunci" : S.drag ? "✊ Memegang " + S.drag.item.name + (S.drag.code ? " · Kod " + codeTxt(S.drag.code) : "")
+           : G.state === "catch" ? "✊ Menangkap…" : S.incomingCall ? "📺 Menonton skrin " + nameOf(S.incomingCall.peer) : "✋ GestureCast aktif";
+  t.textContent = st + (g ? " · " + g : "");
+}
+function notify(title, body){
+  if(!document.hidden || !window.Notification || Notification.permission !== "granted") return;
+  try{
+    const n = new Notification(title, { body, icon: "icon-192.png", tag: "gc-" + title, silent: false });
+    n.onclick = () => { try{ window.focus(); }catch{} n.close(); };
+  }catch{}
+}
+// pasang sebagai aplikasi (PWA)
+let installEvt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; updateInstallUI(); });
+addEventListener("appinstalled", () => { installEvt = null; updateInstallUI(); toast("✅ GestureCast dipasang sebagai aplikasi", "ok"); });
+const isInstalled = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches;
+function updateInstallUI(){
+  const b = $("#btnInstall"), t = $("#installTxt"); if(!b) return;
+  const can = !!installEvt, done = isInstalled();
+  b.style.display = can && !done ? "" : "none";
+  t.innerHTML = done ? "✅ Berjalan sebagai aplikasi. Mula automatik: buka <b>edge://apps</b> › GestureCast › ⋯ › <b>Mula automatik bila log masuk</b>."
+    : can ? "Pasang supaya GestureCast ada ikon sendiri, tetingkap sendiri &amp; boleh mula automatik."
+    : "Untuk pasang: menu browser ⋯ › Apps / Aplikasi › <b>Install this site as an app</b>.";
+}
+async function installApp(){
+  if(!installEvt) return updateInstallUI();
+  installEvt.prompt();
+  try{ await installEvt.userChoice; }catch{}
+  installEvt = null; updateInstallUI();
+}
+// "Buka dengan GestureCast" dari File Explorer Windows (perlu aplikasi dipasang)
+async function openWithFiles(handlesOrFiles){
+  const files = [];
+  for(const h of handlesOrFiles){ try{ files.push(h instanceof File ? h : await h.getFile()); }catch{} }
+  if(!files.length || !gc.addFiles) return;
+  await gc.addFiles(files);
+  S.places = null; S.stack = [{ name: "Fail sesi ini", path: "m:" }];
+  await openExplorer();
+  toast(`✊ ${files.length === 1 ? files[0].name : files.length + " fail"} sedia: genggam untuk hantar ke PC lain`, "ok");
+}
+if(window.launchQueue) launchQueue.setConsumer(p => { if(p.files && p.files.length) openWithFiles(p.files); });
+
+/* ======================= KESELAMATAN: pengesahan penerima =======================
+   Penerima mesti dibuktikan sebelum fail dihantar. PC sumber (A) yang memutuskan:
+   • PC yang ditanda dahulu (nama / planet / suara) → terus sah.
+   • Mod "wajah": wajah di kamera B mesti sama dengan wajah yang menggenggam di kamera A.
+   • Gagal / tiada wajah / mod "kod" → B minta 3 simbol yang dipaparkan di skrin A semasa menggenggam.
+   • Mod "tiada" → cara lama (sesiapa yang menangkap).
+   Hanya tuntutan yang membawa token dari A diterima. 3 kod salah = PC itu disekat untuk genggaman ini. */
+const SYMS = ["🍎", "🚀", "🌙", "⭐", "🐟", "🌵", "🎈", "🔑", "🍀"];
+const FACE_OK = .55;
+function pickCode(){ const a = [...SYMS.keys()]; for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, 3); }
+const codeTxt = c => c.map(i => SYMS[i]).join(" ");
+function dragSub(){
+  const d = S.drag; if(!d) return "";
+  return [d.marks.size ? `→ ${d.marks.size} penerima ditanda` : "", d.code ? "Kod " + codeTxt(d.code) : ""].filter(Boolean).join(" · ");
+}
+// --- pengecaman wajah (face-api, dimuat bila perlu) ---
+const FACE = { api: null, loading: null, failed: false, busy: Promise.resolve() };
+function faceInit(){
+  if(FACE.api || FACE.failed || !gc.faceSource) return Promise.resolve(FACE.api);
+  FACE.loading ||= (async () => {
+    const src = await gc.faceSource();
+    const api = await import(src.lib);
+    if(src.fetch) api.env.monkeyPatch({ fetch: src.fetch });
+    for(const b of ["webgl", "cpu"]){ try{ if(await api.tf.setBackend(b)){ await api.tf.ready(); break; } }catch{} }   // GPU jika ada
+    await api.nets.tinyFaceDetector.loadFromUri(src.models);
+    await api.nets.faceLandmark68TinyNet.loadFromUri(src.models);
+    await api.nets.faceRecognitionNet.loadFromUri(src.models);
+    FACE.api = api; return api;
+  })().catch(e => { console.warn("pengecaman wajah tidak tersedia:", e); FACE.failed = true; return null; });
+  return FACE.loading;
+}
+async function faceNow(src){
+  const api = await faceInit(); src ||= window.__faceImg || video;
+  if(!api || !src || (src.readyState != null && src.readyState < 2)) return null;
+  const run = FACE.busy.then(async () => {
+    const r = await api.detectAllFaces(src, new api.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: .45 })).withFaceLandmarks(true).withFaceDescriptors();
+    if(!r.length) return null;
+    r.sort((a, b) => b.detection.box.area - a.detection.box.area);
+    return Array.from(r[0].descriptor);
+  });
+  FACE.busy = run.catch(() => null);
+  return run;
+}
+const faceDist = (a, b) => { let s = 0; for(let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
+function captureGrabFace(d){
+  d.facePromise = (async () => {
+    for(let i = 0; i < 5 && !d.done && d.faces.length < 2; i++){
+      const f = await faceNow().catch(() => null);
+      if(f) d.faces.push(f); else await sleep(300);
+    }
+  })();
+}
+function extendDrag(dr, ms){ clearTimeout(dr.timer); dr.timer = setTimeout(() => endDrag("timeout"), ms); }
+// --- PC sumber (A) ---
+async function onProbe(pid, d){
+  const dr = S.drag;
+  const no = extra => sendPeer(pid, { t: "probe-re", id: d.id, ok: false, ...extra });
+  if(!dr || dr.done || dr.id !== d.id) return no();
+  if((dr.tries.get(pid) || 0) >= 3) return no({ why: "disekat" });
+  const grant = dist => {
+    const tok = uid(); dr.tokens.set(pid, tok);
+    sendPeer(pid, { t: "probe-re", id: d.id, ok: true, tok, name: dr.item.name, kind: dr.kind, from: S.me.name, dist });
+  };
+  if(dr.marks.has("p:" + pid)) return grant(0);              // sasaran yang dipilih penghantar
+  if(dr.marks.size) return no({ why: "bukan sasaran" });       // ada sasaran lain: PC ini tiada hak
+  if(dr.v === "none") return grant(0);
+  if(dr.v === "face" && Array.isArray(d.f) && d.f.length === 128){
+    if(!dr.faces.length && dr.facePromise) await Promise.race([dr.facePromise, sleep(2500)]);
+    if(dr.faces.length){
+      const dd = Math.min(...dr.faces.map(x => faceDist(x, d.f)));
+      if(dd < FACE_OK && !dr.done) return grant(+dd.toFixed(3));
+    }
+  }
+  if(dr.done) return no();
+  extendDrag(dr, 45000);                                        // beri masa untuk masukkan kod
+  no({ code: true });
+}
+function onCode(pid, d){
+  const dr = S.drag;
+  const no = extra => sendPeer(pid, { t: "code-re", id: d.id, ok: false, ...extra });
+  if(!dr || dr.done || dr.id !== d.id || !dr.code || dr.marks.size) return no({ left: 0 });
+  const tries = dr.tries.get(pid) || 0;
+  if(tries >= 3) return no({ left: 0 });
+  if(Array.isArray(d.pick) && d.pick.join() === dr.code.join()){
+    const tok = uid(); dr.tokens.set(pid, tok);
+    return sendPeer(pid, { t: "code-re", id: d.id, ok: true, tok, name: dr.item.name, kind: dr.kind, from: S.me.name });
+  }
+  dr.tries.set(pid, tries + 1);
+  toast(`⚠️ ${nameOf(pid)} cuba ambil ${dr.item.name}: kod salah (${tries + 1}/3)`, "err"); sfx("err");
+  audit("kod salah", { name: dr.item.name, to: nameOf(pid), method: "pengesahan" });
+  extendDrag(dr, 45000);
+  no({ left: 2 - tries });
+}
+// --- PC penerima (B): pad kod simbol ---
+function openCodePad(list, hand){
+  clearTimeout(S.pad?.timer);
+  S.pad = { list, hand, pick: [], wait: 0, timer: setTimeout(() => closeCodePad(), 45000) };
+  renderCodePad("Masukkan 3 simbol yang dipaparkan di skrin PC penghantar, ikut urutan");
+  $("#codePad").classList.add("show"); setInteractive(true); sfx("ask");
+  notify("🔐 Sahkan penerima", "Masukkan 3 simbol yang dipaparkan di PC penghantar");
+  renderIncoming();
+}
+function renderCodePad(msg, err){
+  const p = S.pad; if(!p) return;
+  $("#cpMsg").textContent = msg; $("#cpMsg").classList.toggle("err", !!err);
+  $("#cpPick").innerHTML = [0, 1, 2].map(i => `<span>${p.pick[i] != null ? SYMS[p.pick[i]] : "·"}</span>`).join("");
+  $("#cpGrid").innerHTML = SYMS.map((e, i) => `<span class="act sym" data-act="code" data-i="${i}">${e}</span>`).join("");
+}
+function codePick(i){
+  const p = S.pad; if(!p || p.wait || p.pick.length >= 3) return;
+  p.pick.push(i); sfx("grab"); renderCodePad("…");
+  if(p.pick.length < 3) return renderCodePad("Simbol seterusnya");
+  p.wait = p.list.length; p.okSent = false;
+  renderCodePad("🔐 Menyemak…");
+  for(const r of p.list) sendPeer(r.from, { t: "code", id: r.id, pick: p.pick });
+}
+function onCodeRe(pid, d){
+  const p = S.pad; if(!p) return;
+  const r = p.list.find(x => x.id === d.id); if(!r) return;
+  p.wait = Math.max(0, p.wait - 1);
+  if(d.ok && !p.okSent){
+    p.okSent = true;
+    Object.assign(r, { tok: d.tok, ok: true, name: d.name || r.name, kind: d.kind || r.kind, fromName: d.from || r.fromName });
+    sendPeer(r.from, { t: "claim", id: r.id, hand: p.hand || 1, tok: d.tok });
+    closeCodePad();
+    renderIncoming(`<span class="big">⏳</span><div>Menerima <b>${esc(r.name)}</b>…<small>dari ${esc(r.fromName)}</small></div>`);
+    return;
+  }
+  if(!d.ok){ r.left = d.left ?? 0; if(!r.left) p.list = p.list.filter(x => x !== r); }
+  if(p.wait || p.okSent) return;
+  if(!p.list.length){ closeCodePad(); sfx("err"); return toast("🔒 Kod salah 3 kali: fail tidak dihantar ke PC ini", "err"); }
+  p.pick = []; sfx("err");
+  renderCodePad(`❌ Kod salah, cuba lagi (${Math.max(...p.list.map(x => x.left ?? 0))} cubaan lagi)`, true);
+}
+function closeCodePad(){
+  if(!S.pad) return;
+  clearTimeout(S.pad.timer); S.pad = null;
+  $("#codePad").classList.remove("show"); setInteractive(false); renderIncoming();
+}
+
+/* ======================= KAWALAN FAIL OLEH PENGHANTAR =======================
+   Selepas fail dihantar, penghantar boleh minta kawal fail itu di PC penerima (lihat skrin + tetikus + papan kekunci).
+   Penerima mesti benarkan setiap kali. 👎 pada PC penerima = henti. */
+function sentAdd(pid, name){
+  S.sent.unshift({ id: uid(), pid, name, t: Date.now() });
+  S.sent = S.sent.filter(x => Date.now() - x.t < 15 * 60000).slice(0, 3);
+  renderSentDock();
+}
+function renderSentDock(){
+  S.sent = S.sent.filter(x => Date.now() - x.t < 15 * 60000);
+  const box = $("#sentDock");
+  box.innerHTML = S.sent.map(x => `<div class="sd"><span>${ICON[kindOf(x.name)] || "📄"} ${esc(x.name)} → ${esc(nameOf(x.pid))}</span>` +
+    `<span class="act" data-act="ctl" data-id="${x.id}">🖱️ Kawal</span><span class="act x" data-act="sd-x" data-id="${x.id}">✕</span></div>`).join("");
+  box.classList.toggle("show", S.sent.length > 0);
+}
+setInterval(renderSentDock, 60000);
+function requestCtl(x){
+  if(!liveConn(x.pid)) return toast(nameOf(x.pid) + " offline", "err");
+  S.expect.set(x.pid, Date.now());
+  sendPeer(x.pid, { t: "ctl-req", name: x.name });
+  toast(`🖱️ Meminta kebenaran ${nameOf(x.pid)} untuk kawal ${x.name}…`);
+}
+async function onCtlReq(pid, d){
+  const name = String(d.name || "fail").slice(0, 200);
+  await focusSelf();
+  notify("🖱️ Minta kawal " + name, nameOf(pid) + " minta kebenaran");
+  const ok = await confirmAsk(`<b>${esc(nameOf(pid))}</b> mahu <b>kawal ${esc(name)}</b> di PC ini dari PCnya (lihat skrin, guna tetikus &amp; papan kekunci).<br><small>👎 bila-bila masa untuk henti</small>`, "🖱️");
+  if(!ok) return sendPeer(pid, { t: "ctl-re", ok: false, why: "ditolak" });
+  if(!gc.input) return sendPeer(pid, { t: "ctl-re", ok: false, why: "PC itu guna versi web: kawalan perlukan versi exe atau PowerShell" });
+  S.ctlGrant.add(pid);
+  sendPeer(pid, { t: "ctl-re", ok: true, name });
+  audit("kawal dibenarkan", { name, to: nameOf(pid), method: "kawal" });
+  focusApp(name);
+  if(!S.casts.has(pid)) await castTo(pid, true);
+  toast(`🖱️ ${nameOf(pid)} sedang mengawal ${name} · 👎 untuk henti`);
+}
+function onCtlRe(pid, d){
+  if(!d.ok){ S.expect.delete(pid); return toast(`🖱️ ${nameOf(pid)}: ${d.why || "ditolak"}`, "err"); }
+  S.ctlOn.add(pid);
+  toast(`✅ ${nameOf(pid)} membenarkan · gerak tetikus atas skrinnya & taip seperti biasa`, "ok");
+  setInteractive(true, true);
+}
+async function focusApp(name){                     // bawa tetingkap Word/Excel ke depan
+  if(!gc.focusApp) return false;
+  const stem = String(name).replace(/\.[^.]+$/, "");
+  for(let i = 0; i < 16; i++){
+    try{ if(await gc.focusApp(stem)) return true; }catch{ return false; }
+    await sleep(700);
+  }
+  return false;
+}
+async function focusSelf(){ try{ if(gc.focusSelf) await gc.focusSelf(); }catch{} }
+// kekunci yang dibenarkan dari pengawal jauh → kod kunci maya Windows
+const VK = { next: 39, prev: 37, ArrowRight: 39, ArrowLeft: 37, ArrowUp: 38, ArrowDown: 40, Enter: 13, Backspace: 8, Delete: 46, Tab: 9,
+             Escape: 27, Home: 36, End: 35, PageUp: 33, PageDown: 34, " ": 32, Insert: 45, F2: 113, F5: 116, F7: 118, F12: 123 };
+function toInput(d){
+  if(d.a === "k"){
+    let vk = VK[d.key];
+    if(!vk && typeof d.key === "string" && d.key.length === 1 && /[a-z0-9]/i.test(d.key)) vk = d.key.toUpperCase().charCodeAt(0);
+    return vk ? { a: "k", vk, mods: (+d.mods || 0) & 7, key: d.key } : null;
+  }
+  if(d.a === "t") return typeof d.text === "string" && d.text.length && d.text.length <= 64 ? { a: "t", text: d.text } : null;
+  if(d.a === "m") return { a: "m", u: clamp(+d.u || 0), v: clamp(+d.v || 0) };
+  if(d.a === "w") return { a: "w", dy: Math.max(-1200, Math.min(1200, Math.round(+d.dy || 0))) };
+  return ["d", "u", "rd", "ru"].includes(d.a) ? { a: d.a } : null;
+}
+// tetikus & papan kekunci sebenar di PC pengawal (atas paparan cast)
+(() => {
+  const v = $("#castVideo"); let lastM = 0;
+  const live = () => castShown() && rcOn();
+  const send = m => sendPeer(S.incomingCall.peer, { t: "rc", ...m });
+  v.addEventListener("mousemove", e => {
+    if(!live() || performance.now() - lastM < 30) return; lastM = performance.now();
+    const uv = castUV(e.clientX, e.clientY); if(uv) send({ a: "m", u: +uv.u.toFixed(4), v: +uv.v.toFixed(4) });
+  });
+  v.addEventListener("mousedown", e => { if(!live()) return; e.preventDefault(); const uv = castUV(e.clientX, e.clientY); if(uv) send({ a: "m", u: uv.u, v: uv.v }); send({ a: e.button === 2 ? "rd" : "d" }); });
+  v.addEventListener("mouseup", e => { if(live()) send({ a: e.button === 2 ? "ru" : "u" }); });
+  v.addEventListener("contextmenu", e => { if(live()) e.preventDefault(); });
+  v.addEventListener("wheel", e => { if(!live()) return; e.preventDefault(); send({ a: "w", dy: -Math.sign(e.deltaY) * 120 }); }, { passive: false });
+  addEventListener("keydown", e => {
+    if(!live() || e.target.closest?.("input,textarea,select")) return;
+    const mods = (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0);
+    e.preventDefault();
+    if(e.key.length === 1 && !(mods & 6)) send({ a: "t", text: e.key });
+    else if(!["Shift", "Control", "Alt", "Meta"].includes(e.key)) send({ a: "k", key: e.key, mods });
+  }, true);
+})();
+
+/* ======================= DATA ANTARA PC ======================= */
+async function waitBuffer(conn){
+  while((conn.dataChannel && conn.dataChannel.bufferedAmount > 4 * 1024 * 1024) || (conn.bufferSize || 0) > 64) await sleep(10);
+}
+function waitAck(id){
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => { acks.delete(id); reject(new Error("tiada balasan dari penerima")); }, 10 * 60 * 1000);
+    acks.set(id, a => { clearTimeout(t); resolve(a); });
+  });
+}
+
+const itemSize = async item => item.data ? item.data.byteLength : (await gc.stat(item.path)).size;
+const itemRead = async (item, off, len) => item.data ? item.data.subarray(off, off + len) : gc.read(item.path, off, len);
+const itemAll = async item => item.data ? item.data : gc.readAll(item.path);
+// opts: { noMove, forceMove, quiet, onProgress(0..1), restoreTo, undoOf, method } · pulang true / false
+async function transfer(pid, item, el, opts = {}){
+  const conn = liveConn(pid), who = nameOf(pid);
+  if(!conn){ el?.classList.remove("held"); toast(who + " offline", "err"); return false; }
+  const id = uid();
+  const prog = $("#flight");
+  const show = txt => { if(opts.quiet) return; prog.innerHTML = `<span class="big">${itemIcon(item)}</span><div>${esc(item.name)} → ${esc(who)}<small>${txt}</small></div>`; prog.classList.add("show"); };
+  try{
+    const size = await itemSize(item);
+    show("menunggu " + who + "…");
+    if(!(await offer(conn, { id, what: item.folder ? "folder" : "file", name: item.name, size }))) throw new Error("ditolak oleh " + who);
+    sfx("whoosh");
+    const ackP = waitAck(id);
+    conn.send({ t: "file-start", id, name: item.name, size, folder: !!item.folder, restoreTo: opts.restoreTo || "", undoOf: opts.undoOf || "" });
+    let off = 0;
+    show("0%");
+    while(off < size){
+      const buf = await itemRead(item, off, Math.min(READ, size - off));
+      if(!buf.byteLength) throw new Error("gagal baca fail");
+      for(let o = 0; o < buf.byteLength; o += CHUNK){
+        await waitBuffer(conn);
+        conn.send({ t: "chunk", id, data: buf.slice(o, o + CHUNK).buffer });
+      }
+      off += buf.byteLength;
+      show(Math.round(off / size * 100) + "%");
+      opts.onProgress?.(off / size * 0.98);
+    }
+    conn.send({ t: "file-end", id });
+    show("menunggu pengesahan…");
+    const ack = await ackP;
+    if(!ack.ok) throw new Error(ack.err || "penerima gagal simpan");
+    opts.onProgress?.(1);
+    const srcPath = item.srcPath || item.path;
+    const move = !!srcPath && gc.trash && (opts.forceMove || (!opts.noMove && S.settings.moveMode));
+    if(move){
+      await gc.trash(srcPath);
+      el?.classList.add("gone");
+      if(S.viewer?.path === srcPath) closeViewer();
+      setTimeout(() => S.explorerOpen && loadDir(false), 420);
+      if(!opts.quiet) toast(`➜ ${item.name} dipindahkan ke ${who}`, "ok");
+    } else {
+      el?.classList.remove("held");
+      if(!opts.quiet) toast(`➜ ${item.name} dihantar ke ${who}`, "ok");
+    }
+    if(!opts.undoOf){
+      histAdd({ id, dir: "out", method: opts.method || "p2p", name: item.name, who, pid, email: peers.get(pid)?.email || "", moved: move, srcPath, size });
+      if(!opts.undoOf && !item.folder && !item.clip) sentAdd(pid, item.name);
+      audit(item.folder ? "hantar folder" : "hantar", { name: item.name, size, to: who, method: opts.method || "p2p" });
+    }
+    return true;
+  }catch(e){
+    console.error(e); el?.classList.remove("held");
+    toast(`Gagal (${who}): ` + cleanErr(e), "err"); sfx("err");
+    return false;
+  }finally{
+    if(!opts.quiet) setTimeout(() => { if(!S.drag) prog.classList.remove("show"); }, 1200);
+  }
+}
+
+function onData(d, pid, conn){
+  if(!d || typeof d !== "object") return;
+  switch(d.t){
+    case "hello": {
+      const p = peers.get(pid); if(!p) break;
+      const first = !p.name; p.name = d.name || p.name; p.cam = !!d.cam; p.email = d.email || p.email || ""; p.viewing = d.viewing || null;
+      if(first && p.name) toast("🟢 " + p.name + " online", "ok");
+      if(d.cfg && isRoomPeer(pid)) adoptCfg(d.cfg);
+      renderRoster(); break;
+    }
+    case "drag": setRemote(pid, d); break;
+    case "drag-away": setRemoteAway(d.id, true); break;
+    case "drag-back": setRemoteAway(d.id, false); break;
+    case "drag-end": if(S.remotes.has(d.id)){ const mine = d.to === myId() || d.to === ipeer?.id; clearRemote(d.id); if(mine) renderIncoming(`<span class="big">⏳</span><div>Menerima dari ${esc(nameOf(pid))}…</div>`); } break;
+    case "grant": renderIncoming(`<span class="big">⏳</span><div>Menerima <b>${esc(d.name)}</b>…<small>dari ${esc(nameOf(pid))}</small></div>`); setTimeout(() => { if(!S.remotes.size) renderIncoming(); }, d.kind === "screen" ? 4000 : 60000); break;
+    case "claim": onClaim(pid, d); break;
+    case "status": { const p = peers.get(pid); if(p){ p.viewing = d.viewing || null; if(S.orbitOpen) renderOrbit(); } break; }
+    case "offer": onOffer(pid, d, conn); break;
+    case "offer-re": { const fn = offers.get(d.id); if(fn){ offers.delete(d.id); fn(!!d.ok); } break; }
+    case "clip": onClip(pid, d); break;
+    case "pull-req": onPullReq(pid, d); break;
+    case "pull-no": toast(`🤟 ${nameOf(pid)}: ${d.why || "tidak dibenarkan"}`, "err"); S.expect.delete(pid); break;
+    case "rc": onRc(pid, d); break;
+    case "probe": onProbe(pid, d); break;
+    case "probe-re": onProbeRe(pid, d); break;
+    case "code": onCode(pid, d); break;
+    case "code-re": onCodeRe(pid, d); break;
+    case "ctl-req": onCtlReq(pid, d); break;
+    case "ctl-re": onCtlRe(pid, d); break;
+    case "rc-no": if(!S.rcNoShown){ S.rcNoShown = true; toast("🖱️ " + (d.why || "kawalan jauh tidak tersedia"), "err"); } break;
+    case "ink": onInk(pid, d); break;
+    case "undo-req": onUndoReq(pid, d); break;
+    case "undo-no": { const h = S.hist.find(x => x.id === d.id); if(h){ h.undo = null; LS.set("gc_hist", S.hist); renderHistory(); } toast(`↩ Tak dapat tarik balik: ${d.why || ""}`, "err"); break; }
+    case "claim-late": toast(`⚠️ ${d.name || "Fail"} ${d.to ? "sudah dihantar ke " + d.to : "dibatalkan oleh " + nameOf(pid)}`, "err"); renderIncoming(); break;
+    case "file-start": {
+      const f = incoming[d.id] = { meta: d, got: 0, rid: null };
+      f.chain = gc.recvBegin(d.name, d.restoreTo || undefined).then(rid => { f.rid = rid; });
+      renderIncoming(`<span class="big">⬇️</span><div><b>${esc(d.name)}</b><small>0% · dari ${esc(nameOf(pid))}</small></div>`);
+      break;
+    }
+    case "chunk": {
+      const f = incoming[d.id]; if(!f) return;
+      const bytes = new Uint8Array(d.data);
+      f.got += bytes.byteLength;
+      f.chain = f.chain.then(() => gc.recvWrite(f.rid, bytes));
+      const pct = Math.round(f.got / f.meta.size * 100);
+      if(pct !== f.pct){ f.pct = pct; renderIncoming(`<span class="big">⬇️</span><div><b>${esc(f.meta.name)}</b><small>${pct}% · dari ${esc(nameOf(pid))}</small></div>`); }
+      break;
+    }
+    case "file-end": {
+      const f = incoming[d.id]; if(!f) return; delete incoming[d.id];
+      f.chain.then(() => gc.recvEnd(f.rid)).then(async res => {
+        conn.send({ t: "file-ack", id: d.id, ok: true });
+        let folder = null;
+        if(f.meta.folder && gc.unzip){                                  // folder: ekstrak automatik
+          try{ folder = await gc.unzip(res.path); }catch(e){ toast("Ekstrak folder gagal: " + cleanErr(e), "err"); }
+        }
+        sfx("ding"); flyIn(folder ? "folder" : kindOf(res.name));
+        const savedPath = folder ? folder.path : res.path, savedName = folder ? folder.name : res.name;
+        if(f.meta.undoOf){
+          const h = S.hist.find(x => x.id === f.meta.undoOf); if(h){ h.undo = "done"; LS.set("gc_hist", S.hist); renderHistory(); }
+          S.expect.delete(pid);
+          toast(`↩ ${savedName} sudah dipulangkan`, "ok");
+        } else {
+          inRecAdd({ id: d.id, pid, email: (peers.get(pid)?.email || "").toLowerCase(), name: savedName, path: savedPath });
+          histAdd({ id: d.id, dir: "in", method: "p2p", name: savedName, who: nameOf(pid), pid });
+          toast(`📥 ${savedName} ${folder ? "(folder) diterima" : res.opened ? "dibuka" : "disimpan"} (dari ${nameOf(pid)})`, "ok");
+        }
+        if(folder) openFolderAt(folder.path, folder.name);
+        else openReceived(res);
+        notify("📥 " + res.name, "Diterima dari " + nameOf(pid));
+        if(S.explorerOpen && !folder){ if(res.view) gc.places().then(p => { S.places = p; loadDir(false); }); else loadDir(false); }
+      }).catch(err => {
+        console.error(err);
+        if(f.rid) gc.recvAbort(f.rid);
+        conn.send({ t: "file-ack", id: d.id, ok: false, err: cleanErr(err) });
+        toast("Gagal terima " + f.meta.name + ": " + cleanErr(err), "err");
+      }).finally(() => renderIncoming());
+      break;
+    }
+    case "file-ack": { const fn = acks.get(d.id); if(fn){ acks.delete(d.id); fn(d); } break; }
+    case "cast-stop": hideCast(); break;
+  }
+}
+
+/* ======================= CAST SKRIN (boleh ke beberapa PC serentak) ======================= */
+async function castMany(pids, fromClick){
+  pids = pids.filter(pid => liveConn(pid) && !S.casts.has(pid));
+  if(!pids.length) return false;
+  try{ if(!S.screenStream) S.screenStream = await gc.captureScreen(!!fromClick); }
+  catch(e){
+    if(e.needClick || e.name === "InvalidStateError" || e.name === "NotAllowedError" && !fromClick){
+      const b = $("#allowScreen");
+      b.textContent = "🖥️ Klik sekali untuk mula cast ke " + pids.map(nameOf).join(", ");
+      b.style.display = "block";
+      b.onclick = () => { b.style.display = "none"; castMany(pids, true); };
+      return false;
+    }
+    toast("Gagal tangkap skrin: " + cleanErr(e), "err"); return false;
+  }
+  S.screenStream.getVideoTracks()[0].onended = () => stopCast();
+  for(const pid of pids){
+    const call = peer.call(pid, S.screenStream, { metadata: { name: S.me.name } });
+    S.casts.set(pid, call);
+    call.on("close", () => { if(S.casts.get(pid) === call){ S.casts.delete(pid); S.ctlGrant.delete(pid); renderOrbit(); } });
+    call.on("error", e => { console.warn(e); toast("Cast ke " + nameOf(pid) + " gagal", "err"); });
+  }
+  toast(`🖥️ Cast ke ${[...S.casts.keys()].map(nameOf).join(", ")} · 👎 untuk henti`, "ok");
+  for(const pid of pids){ histAdd({ id: uid(), dir: "out", method: "cast", name: "🖥️ skrin", who: nameOf(pid), pid }); audit("cast", { name: "skrin", to: nameOf(pid), method: "cast" }); }
+  renderOrbit(); updateInkBar(); sfx("whoosh");
+  return true;
+}
+const castTo = (pid, fromClick) => castMany([pid], fromClick);
+function closeCast(pid){
+  const call = S.casts.get(pid); if(!call) return;
+  sendPeer(pid, { t: "cast-stop" });
+  try{ call.close(); }catch{}
+  S.casts.delete(pid); S.ctlGrant.delete(pid);
+  if(!S.casts.size){ S.screenStream?.getTracks().forEach(t => t.stop()); S.screenStream = null; }
+  updateInkBar();
+}
+function stopCast(silent){
+  if(!S.casts.size) return;
+  for(const pid of [...S.casts.keys()]) closeCast(pid);
+  if(!silent) toast("Cast dihentikan");
+  renderOrbit();
+}
+async function handleIncomingCall(call){
+  if(S.recvMode === "ask" && !expected(call.peer)){
+    const ok = await confirmAsk(`<b>${esc(call.metadata?.name || nameOf(call.peer))}</b> mahu cast skrinnya ke PC ini`, "🖥️");
+    if(!ok){ try{ call.close(); }catch{} return; }
+  }
+  S.expect.delete(call.peer);
+  if(S.incomingCall) try{ S.incomingCall.close(); }catch{}
+  S.incomingCall = call;
+  call.answer();
+  call.on("stream", st => {
+    const v = $("#castVideo"); v.srcObject = st; v.muted = true; v.play().catch(() => {});
+    $("#castFrom").textContent = "CAST DARI " + (call.metadata?.name || nameOf(call.peer));
+    $("#castSound").textContent = "🔇 Bunyi";
+    $("#castView").classList.add("show");
+    renderIncoming(); updateInkBar(); sfx("ding");
+  });
+  call.on("close", () => { if(S.incomingCall === call) hideCast(); });
+}
+function hideCast(){
+  $("#castView").classList.remove("show"); $("#castVideo").srcObject = null;
+  rcUp();
+  if(S.incomingCall){ S.ctlOn.delete(S.incomingCall.peer); try{ S.incomingCall.close(); }catch{} S.incomingCall = null; }
+  setInteractive(false); updateInkBar();
+}
+
+/* ======================= EXPLORER ======================= */
+async function openExplorer(){
+  S.explorerOpen = true;
+  $("#explorer").classList.add("show"); $("#orb").classList.add("off");
+  document.body.classList.add("showRoster");
+  if(S.hasCam) $("#minicam").classList.add("show");
+  if(!S.places){ try{ S.places = await gc.places(); }catch(e){ console.error(e); S.places = { places: [], drives: [] }; } }
+  loadDir(true);
+}
+function closeExplorer(){
+  S.explorerOpen = false; closeViewer();
+  $("#explorer").classList.remove("show"); $("#orb").classList.remove("off");
+  document.body.classList.remove("showRoster"); if(!PIP.win) $("#minicam").classList.remove("show");
+  setInteractive(false);
+}
+
+async function loadDir(anim = true){
+  const cur = S.stack[S.stack.length - 1];
+  let items = [];
+  if(cur?.search){ S.items = cur.search; renderGrid(anim); return; }
+  if(!cur){
+    items.push({ kind: "screen", name: "Skrin Saya" });
+    if(feat("clip")) items.push({ kind: "clip", name: "Papan Klip" });
+    for(const p of S.places.places) items.push({ kind: "folder", name: p.name, path: p.path, icon: p.icon });
+    for(const d of S.places.drives) items.push({ kind: "folder", name: d.name, path: d.path, icon: d.icon });
+    for(const x of (S.places.actions || [])) items.push({ kind: "action", name: x.name, id: x.id, icon: x.icon });
+  } else {
+    try{
+      const list = await gc.list(cur.path);
+      list.sort((a, b) => (a.dir === b.dir ? 0 : a.dir ? -1 : 1) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+      items = list.slice(0, MAX_ITEMS).map(e => ({ kind: e.dir ? "folder" : "file", name: e.name, path: e.path }));
+      if(list.length > MAX_ITEMS) toast(`Hanya ${MAX_ITEMS} item pertama dipaparkan`);
+    }catch(e){
+      toast("Tak dapat buka: " + cleanErr(e), "err");
+      S.stack.pop(); return loadDir(anim);
+    }
+  }
+  S.items = items;
+  renderGrid(anim);
+}
+const iconFor = it => it.icon || (it.kind === "file" ? ICON[kindOf(it.name)] : ICON[it.kind]);
+
+function renderGrid(anim){
+  const grid = $("#grid");
+  grid.innerHTML = ""; grid.scrollTop = 0;
+  S.items.forEach((it, i) => {
+    const el = document.createElement("div");
+    el.className = "icon" + (it.kind === "screen" || it.kind === "action" || it.kind === "clip" ? " special" : "");
+    el.dataset.act = "open"; el.dataset.i = i;
+    const isImg = it.kind === "file" && kindOf(it.name) === "img";
+    el.innerHTML = `<div class="ico">${isImg ? "🖼️" : iconFor(it)}</div><div class="lbl">${esc(it.name)}</div>`;
+    grid.appendChild(el);
+    if(isImg && i < 300) fileSrc(it.path).then(u => { const img = new Image(); img.onload = () => { const b = el.querySelector(".ico"); b.innerHTML = ""; b.appendChild(img); }; img.src = u; }).catch(() => {});
+  });
+  if(anim){ grid.classList.remove("anim"); void grid.offsetWidth; grid.classList.add("anim"); }
+  $("#empty").textContent = S.items.length ? "" : "Folder kosong · ✌️ untuk kembali";
+  const cr = $("#crumbs"); cr.innerHTML = "";
+  const trail = [{ name: "KOMPUTER" }, ...S.stack];
+  trail.forEach((n, i) => {
+    if(i) cr.insertAdjacentHTML("beforeend", "<span>›</span>");
+    const sp = document.createElement("span"); sp.textContent = n.name.toUpperCase();
+    if(i < trail.length - 1){ sp.dataset.act = "crumb"; sp.dataset.i = i; } else sp.className = "last";
+    cr.appendChild(sp);
+  });
+}
+
+/* ======================= VIEWER ======================= */
+// buka fail diterima dalam aplikasi sebenar (Word, Excel, PowerPoint…)
+const APP_KINDS = ["word", "wordold", "excel", "ppt", "zip", "other"];
+async function openReceived(res){
+  if(S.settings.autoOpen === false) return;
+  if(res.opened){ focusApp(res.name); return; }               // exe / PowerShell: sudah dibuka, bawa ke depan
+  if(!res.view) return;
+  if(APP_KINDS.includes(kindOf(res.name)) && gc.open){         // versi web: muat turun → Windows buka dalam aplikasinya
+    try{ await gc.open(res.path); }catch(e){ console.warn(e); }
+    if(!LS.get("gc_tip_open", false)){
+      LS.set("gc_tip_open", true);
+      toast(`💡 Supaya ${ICON[kindOf(res.name)] || ""} terus terbuka dalam aplikasi: di senarai muat turun browser, klik ⋯ pada fail › "Sentiasa buka fail jenis ini"`, "ok");
+    }
+    return;
+  }
+  openViewer({ path: res.path, name: res.name });
+}
+async function openViewer(item){
+  closeViewer();
+  const k = kindOf(item.name);
+  S.viewer = { path: item.path, name: item.name, kind: k };
+  S.vz = { s: 1, tx: 0, ty: 0 }; applyZoom();
+  broadcastStatus();
+  $("#viewer").classList.add("show");
+  $("#vName").textContent = item.name;
+  $("#vInfo").textContent = "";
+  gc.stat(item.path).then(s => { if(S.viewer?.path === item.path) $("#vInfo").textContent = fmtSize(s.size) + "  ·  " + shownPath(item.path); }).catch(() => {});
+  const body = $("#vBody"); body.innerHTML = '<div class="loading">MEMUATKAN…</div>'; body.scrollTop = 0;
+  const still = () => S.viewer?.path === item.path;
+  try{
+    const url = (k === "img" || k === "vid" || k === "aud") ? await fileSrc(item.path) : "";
+    if(k === "img") body.innerHTML = `<img class="full" src="${url}">`;
+    else if(k === "vid") body.innerHTML = `<video src="${url}" controls autoplay></video>`;
+    else if(k === "aud") body.innerHTML = `<div class="card"><div class="big">🎵</div><p style="color:#fff">${esc(item.name)}</p><audio src="${url}" controls autoplay></audio></div>`;
+    else if(k === "txt"){ const b = await gc.read(item.path, 0, 2e6); if(!still()) return; body.innerHTML = "<pre></pre>"; body.firstChild.textContent = new TextDecoder().decode(b); }
+    else if(k === "pdf") await renderPdf(item.path, body, still);
+    else if(k === "word"){
+      await loadScript(lib("jszip")); await loadScript(lib("docx"));
+      const data = await gc.readAll(item.path); if(!still()) return;
+      body.innerHTML = '<div class="docbox"></div>';
+      await window.docx.renderAsync(data, body.firstChild, null, { inWrapper: true, ignoreLastRenderedPageBreak: true });
+    }
+    else if(k === "excel"){
+      await loadScript(lib("xlsx"));
+      const data = await gc.readAll(item.path); if(!still()) return;
+      S.viewer.wb = window.XLSX.read(data, { type: "array" }); renderSheet(0);
+    }
+    else body.innerHTML = cardFor(item, k);
+    if(still()) applyZoom();
+  }catch(e){ console.error(e); if(still()) body.innerHTML = cardFor(item, k, "Pratonton gagal: " + cleanErr(e)); }
+}
+async function renderPdf(path, body, still){
+  const pdfjs = await import(new URL(lib("pdf"), location.href).href);
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL(lib("pdfw"), location.href).href;
+  const data = await gc.readAll(path); if(!still()) return;
+  const doc = await pdfjs.getDocument({ data }).promise;
+  body.innerHTML = '<div class="pdfbox"></div>';
+  const box = body.firstChild, width = Math.min(body.clientWidth - 60, 1100);
+  for(let n = 1; n <= Math.min(doc.numPages, 150); n++){
+    if(!still()) return;
+    const page = await doc.getPage(n);
+    const vp1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: width / vp1.width * (window.devicePixelRatio || 1) });
+    const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height; c.style.width = width + "px";
+    box.appendChild(c);
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+  }
+}
+function renderSheet(i){
+  const wb = S.viewer.wb, body = $("#vBody");
+  const tabs = wb.SheetNames.map((n, j) => `<span data-act="sheet" data-i="${j}" class="${j === i ? "on" : ""}">${esc(n)}</span>`).join("");
+  body.innerHTML = `<div class="sheetTabs">${tabs}</div>` + window.XLSX.utils.sheet_to_html(wb.Sheets[wb.SheetNames[i]], { header: "", footer: "" });
+  applyZoom();
+}
+function cardFor(item, k, err){
+  const msg = err || (k === "ppt" ? "Pratonton PowerPoint tak tersedia di sini." : "Pratonton tak tersedia untuk jenis fail ini.");
+  return `<div class="card"><div class="big">${ICON[k] || "📄"}</div><p style="color:#fff;font-size:18px">${esc(item.name)}</p><p>${esc(msg)}</p>
+    <span class="act" data-act="open-native">${UI.openLabel || "↗ Buka dalam aplikasi"}</span><p>atau ✊ genggam &amp; bawa ke PC lain</p></div>`;
+}
+function closeViewer(){ const had = !!S.viewer; $("#viewer").classList.remove("show"); $("#vBody").innerHTML = ""; S.viewer = null; if(had) broadcastStatus(); }
+
+/* ======================= ACTIONS ======================= */
+async function act(el){
+  if(el.dataset.act === "float") return PIP.win ? closeFloat() : openFloat();
+  if(el.dataset.act === "pip-open"){ try{ window.focus(); }catch{} return; }
+  if(el.dataset.act === "install") return installApp();
+  if(el.dataset.act === "code") return codePick(+el.dataset.i);
+  if(el.dataset.act === "code-x") return closeCodePad();
+  if(el.dataset.act === "ctl"){ const x = S.sent.find(y => y.id === el.dataset.id); if(x) requestCtl(x); return; }
+  if(el.dataset.act === "sd-x"){ S.sent = S.sent.filter(y => y.id !== el.dataset.id); return renderSentDock(); }
+  const a = el.dataset.act;
+  if(a === "explorer") return S.explorerOpen ? closeExplorer() : openExplorer();
+  if(a === "close-explorer") return closeExplorer();
+  if(a === "open") return openItem(S.items[+el.dataset.i]);
+  if(a === "crumb"){ S.stack = S.stack.slice(0, +el.dataset.i); return loadDir(); }
+  if(a === "close-viewer") return closeViewer();
+  if(a === "sheet") return renderSheet(+el.dataset.i);
+  if(a === "open-native"){ if(S.viewer){ const r = await gc.open(S.viewer.path); if(r) toast(r, "err"); else if(gc.overlay){ closeViewer(); closeExplorer(); } } return; }
+  if(a === "settings") return openSettings();
+  if(a === "orbit") return toggleOrbit();
+  if(a === "history") return $("#history").classList.contains("show") ? closeHistory() : openHistory();
+  if(a === "hist-close") return closeHistory();
+  if(a === "undo") return undoTransfer(el.dataset.id);
+  if(a === "search-voice") return voiceSearch();
+  if(a === "ink-toggle"){ S.inkManual = !S.inkManual; return updateInkBar(); }
+  if(a === "ink-mode"){ INK.mode = el.dataset.mode; return updateInkBar(); }
+  if(a === "ink-clear") return inkClear(true);
+  if(a === "ink-off"){ S.inkManual = false; inkClear(true); $("#inkbar").classList.remove("show"); S.inkOn = false; return; }
+  if(a === "clip-close") return $("#clipCard").classList.remove("show");
+  if(a === "clip-copy"){ navigator.clipboard?.writeText(S.lastClip?.text || "").then(() => toast("📋 Disalin", "ok")).catch(() => toast("Tak dapat salin", "err")); return; }
+  if(a === "cf-yes") return answerConfirm(true);
+  if(a === "cf-no") return answerConfirm(false);
+  if(a === "close-cast") return hideCast();
+  if(a === "cast-sound"){ const v = $("#castVideo"); v.muted = !v.muted; el.textContent = v.muted ? "🔇 Bunyi" : "🔊 Bunyi"; }
+}
+function openItem(it){
+  if(!it) return;
+  if(it.kind === "folder"){ S.stack.push({ name: it.name, path: it.path }); return loadDir(); }
+  if(it.kind === "screen") return hint("✊ Genggam ikon ini & bawa ke kamera PC lain untuk cast");
+  if(it.kind === "clip") return hint("Salin (Ctrl+C) sesuatu, kemudian ✊ genggam ikon ini & lempar ke PC lain");
+  if(it.kind === "action"){
+    return gc.runAction(it.id).then(() => { S.places = null; return gc.places(); }).then(p => { S.places = p; loadDir(); })
+      .catch(e => toast(e.needClick ? "Klik ikon ini dengan tetikus (sekali sahaja, peraturan keselamatan browser)" : cleanErr(e), e.needClick ? "" : "err"));
+  }
+  openViewer(it);
+}
+function back(){
+  if($("#history").classList.contains("show")) return closeHistory();
+  if($("#castView").classList.contains("show")) return hideCast();
+  if(S.orbitOpen && !S.drag) return closeOrbit();
+  if(S.viewer) return closeViewer();
+  if(!S.explorerOpen) return;
+  if(S.stack.length){ S.stack.pop(); loadDir(); }
+  else if(gc.overlay) closeExplorer();
+}
+
+/* ======================= ANIMASI ======================= */
+function showHolo(icon, name, sub){
+  holo.querySelector(".ico").innerHTML = icon;
+  holo.querySelector(".lbl").textContent = name;
+  holo.querySelector(".sub").textContent = sub || "";
+  holo.style.transform = `translate(${G.sx * innerWidth}px,${G.sy * innerHeight}px)`;
+  holo.classList.add("show"); cursorEl.classList.add("grab");
+}
+function hideHolo(){ holo.classList.remove("show"); cursorEl.classList.remove("grab"); }
+function flyIn(kind){
+  const el = document.createElement("div"); el.className = "fly"; el.textContent = ICON[kind] || "📄";
+  document.body.appendChild(el);
+  const W = innerWidth, H = innerHeight;
+  el.animate([{ left: W/2 + "px", top: -80 + "px", transform: "scale(.4)", opacity: 0 },
+              { left: W/2 + "px", top: H/2 + "px", transform: "scale(1.8)", opacity: 1, offset: .7 },
+              { left: W/2 + "px", top: H/2 + "px", transform: "scale(2.4)", opacity: 0 }], { duration: 900, easing: "ease-out" }).onfinish = () => el.remove();
+}
+function flyOut(html, toEl){
+  const el = document.createElement("div"); el.className = "fly"; el.innerHTML = html;
+  document.body.appendChild(el);
+  const x = G.sx * innerWidth, y = G.sy * innerHeight;
+  let ex = x, ey = -120;
+  if(toEl){ const r = toEl.getBoundingClientRect(); ex = r.left + r.width / 2; ey = r.top + 30; }
+  el.animate([{ left: x + "px", top: y + "px", transform: "scale(1)", opacity: 1 }, { left: ex + "px", top: ey + "px", transform: "scale(.3)", opacity: toEl ? .9 : 0 }], { duration: toEl ? 380 : 450, easing: "ease-in" }).onfinish = () => el.remove();
+}
+
+/* ======================= GESTURE ENGINE ======================= */
+const video = $("#cam"), canvas = $("#overlay"), ctx = canvas.getContext("2d");
+const cursorEl = $("#cursor"), holo = $("#holo");
+let recognizer = null, lastVT = -1;
+const G = { state: "idle", sx: .5, sy: .5, hand: 0, fist: 0, palm: 0, victory: 0, down: 0, pinchF: 0, lost: 0,
+            hoverEl: null, hoverPt: null, cool: 0, pinchY: 0, pinchX: 0, hist: [], rawX: .5, rawY: .5,
+            dwellEl: null, dwellT: 0, dwellDone: false, lF: 0, zx: 0, z1: null, z2: null, z2f: 0, z2lost: 0, orbF: 0,
+            rawHist: [], fx: null, fy: null, ilyF: 0, inkF: 0, inkOff: 0, tu: 0, td: 0, emptyT: 0, lockT: 0, swCool: 0, rcT: 0 };
+const HAND = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const LABEL = { Closed_Fist: "✊ genggam", Open_Palm: "✋", Victory: "✌️ kembali", Thumb_Down: "👎", Thumb_Up: "👍", Pointing_Up: "☝️", ILoveYou: "🤟" };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+async function startCamera(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
+    video.srcObject = stream; await video.play();
+    S.hasCam = true; sayHello();
+  }catch(e){
+    console.warn(e);
+    toast("Tiada kamera: PC ini masih boleh terima fail (lepaskan atas namanya di PC sumber).", "err");
+    return;
+  }
+  try{
+    const src = await gc.visionSource();
+    const { GestureRecognizer } = await import(src.bundle);
+    const fileset = {
+      wasmLoaderPath: src.loader,
+      wasmBinaryPath: typeof src.binary === "string" ? src.binary : URL.createObjectURL(new Blob([src.binary], { type: "application/wasm" })),
+    };
+    const opts = d => ({ baseOptions: { modelAssetBuffer: src.model, delegate: d }, runningMode: "VIDEO", numHands: 2 });
+    try{ recognizer = await GestureRecognizer.createFromOptions(fileset, opts("GPU")); }
+    catch(e){ console.warn("GPU gagal, guna CPU", e); recognizer = await GestureRecognizer.createFromOptions(fileset, opts("CPU")); }
+    loop();
+    toast("✋ Pengesan tangan sedia", "ok");
+    setTimeout(faceInit, 2000);                                   // pengesahan wajah: muat model di latar
+  }catch(e){
+    console.error(e); S.hasCam = false;
+    toast("Pengesan tangan gagal dimuat: " + cleanErr(e), "err");
+  }
+}
+
+// guna setTimeout (bukan requestAnimationFrame) supaya terus berjalan bila tetingkap di belakang
+function loop(){
+  try{
+    if(video.readyState >= 2 && video.currentTime !== lastVT){
+      lastVT = video.currentTime;
+      const now = performance.now();
+      const res = recognizer.recognizeForVideo(video, now);
+      process(res, now);
+      if($("#minicam").classList.contains("show")) draw(res);
+    }
+  }catch(e){ console.warn(e); }
+  (PIP.win || window).setTimeout(loop, 16);
+}
+
+function setHover(el){ if(G.hoverEl === el) return; G.hoverEl?.classList.remove("hv"); G.hoverEl = el; el?.classList.add("hv"); }
+function actionableAt(x, y){ const el = document.elementFromPoint(x, y); return el ? el.closest("[data-act],[data-drop],[data-contact]") : null; }
+function chipAt(x, y){ const el = document.elementFromPoint(x, y); return el ? el.closest("[data-drop],[data-contact]") : null; }
+function scrollTarget(){ return S.viewer ? $("#vBody") : S.explorerOpen ? $("#grid") : null; }
+
+// --- bingkai kamera: sehingga 2 tangan ---
+function process(res, now){
+  const hands = (res.landmarks || []).map((lm, i) => {
+    const g = res.gestures?.[i]?.[0];
+    const ids = [0,5,9,13,17];
+    return { lm, name: g && g.score >= .55 ? g.categoryName : "None",
+             cx: 1 - ids.reduce((a, k) => a + lm[k].x, 0) / 5, cy: ids.reduce((a, k) => a + lm[k].y, 0) / 5 };
+  });
+  if(hands.length >= 2){ G.z2lost = 0; if(twoHands(hands[0], hands[1], now)) return; }
+  else if(G.state === "zoom2"){                       // satu tangan hilang: tamat zum selepas seketika
+    if(++G.z2lost < 6) return;
+    G.state = "idle"; G.cool = now + 400; G.z2f = 0;
+  } else G.orbF = 0;
+  let h = hands[0] || null;
+  if(hands.length >= 2){
+    const holding = G.state === "grab" || G.state === "away" || G.state === "catch";
+    const fist = holding ? hands.find(x => x.name === "Closed_Fist") : null;
+    h = fist || hands.reduce((b, x) => Math.hypot(x.cx - G.rawX, x.cy - G.rawY) < Math.hypot(b.cx - G.rawX, b.cy - G.rawY) ? x : b);
+  }
+  if(h){ G.rawX = h.cx; G.rawY = h.cy; }
+  processHand(h, now);
+}
+
+// dua tangan: zum (dalam paparan fail) · panggil orbit (dua tapak tangan / tapak tangan kedua semasa menggenggam)
+function twoHands(a, b, now){
+  const dd = Math.hypot(a.cx - b.cx, a.cy - b.cy), mx = (a.cx + b.cx) / 2, my = (a.cy + b.cy) / 2;
+  if(G.state === "zoom2"){
+    const z = G.z2;
+    setZoom(z.s0 * dd / z.d0, z.tx0 + (mx - z.mx0) * innerWidth * 1.5, z.ty0 + (my - z.my0) * innerHeight * 1.5);
+    $("#gestTxt").textContent = "🙌 zum " + Math.round(S.vz.s * 100) + "%";
+    cursorEl.classList.remove("show");
+    return true;
+  }
+  const holding = G.state === "grab" || G.state === "away";
+  if(holding){                                          // satu tangan genggam fail + satu tapak tangan → orbit
+    const palm = a.name === "Open_Palm" || b.name === "Open_Palm", fist = a.name === "Closed_Fist" || b.name === "Closed_Fist";
+    G.orbF = palm && fist ? G.orbF + 1 : 0;
+    if(G.orbF >= 6 && !S.orbitOpen){ G.orbF = 0; openOrbit(true); }
+    return false;                                       // teruskan proses tangan yang menggenggam
+  }
+  if(G.state !== "idle" || now < G.cool) return false;
+  const bothOpen = a.name !== "Closed_Fist" && b.name !== "Closed_Fist";
+  if(zoomable() && bothOpen){
+    G.z2f = (G.z2f || 0) + 1;
+    if(G.z2f >= 4){ G.state = "zoom2"; G.z2f = 0; G.z2 = { d0: Math.max(dd, .02), s0: S.vz.s, mx0: mx, my0: my, tx0: S.vz.tx, ty0: S.vz.ty }; setHover(null); }
+    return true;
+  }
+  G.z2f = 0;
+  if(a.name === "Open_Palm" && b.name === "Open_Palm"){
+    G.orbF++;
+    $("#gestTxt").textContent = "🙌 orbit";
+    if(G.orbF >= 8){ G.orbF = 0; G.cool = now + 1500; toggleOrbit(); }
+    return true;
+  }
+  G.orbF = 0;
+  return false;
+}
+
+// kursor relatif: bergerak ikut PERGERAKAN tangan (seperti tetikus), bukan kedudukan tangan
+function moveCursor(h){
+  if(S.cursorMode === "abs"){
+    const tx = clamp((h.cx - .18) / .64), ty = clamp((h.cy - .15) / .6);
+    G.sx += (tx - G.sx) * .38; G.sy += (ty - G.sy) * .38;
+    return;
+  }
+  if(G.fx == null){ G.fx = h.cx; G.fy = h.cy; return; }       // tangan baru muncul: kursor kekal di tempatnya
+  const nx = G.fx + (h.cx - G.fx) * .55, ny = G.fy + (h.cy - G.fy) * .55;   // tapis gegaran
+  const dx = nx - G.fx, dy = ny - G.fy; G.fx = nx; G.fy = ny;
+  // tangan dekat tepi bingkai kamera → kursor terus meluncur ke arah itu (tak perlu angkat tangan tinggi)
+  const edge = (v, lo, hi) => v < lo ? v - lo : v > hi ? v - hi : 0;
+  const ex = edge(h.cx, .14, .86), ey = edge(h.cy, .16, .80);
+  if(ex || ey){ G.sx = clamp(G.sx + ex * .3); G.sy = clamp(G.sy + ey * .4); }
+  const sp = Math.hypot(dx, dy);
+  if(sp < .0012) return;                                      // zon mati: tangan "diam"
+  const accel = 1 + Math.min(sp * 40, 1.5);                   // gerak laju = kursor lebih jauh
+  G.sx = clamp(G.sx + dx * S.sens * accel);
+  G.sy = clamp(G.sy + dy * S.sens * accel * 1.25);
+}
+
+function processHand(h, now){
+  if(!h){
+    G.lost++; G.fist = G.palm = G.victory = G.down = G.pinchF = G.lF = G.ilyF = G.inkF = G.tu = G.td = 0; G.emptyT = 0;
+    if(G.lost > 4) G.fx = null;
+    if(G.state === "grab" && G.lost > 8){ G.state = "away"; hideHolo(); setHover(null); showFlight(true); setAway(true); }   // tangan keluar dari kamera ini
+    if(G.state === "catch" && G.lost > 25) cancelCatch();
+    if(G.state === "pinch"){ G.state = "idle"; cursorEl.classList.remove("pinch"); rcUp(); }
+    if(G.state === "zoom1"){ G.state = "idle"; }
+    inkEnd();
+    if(G.lost > 15){ cursorEl.classList.remove("show"); if(G.state !== "grab") setHover(null); }
+    $("#gestTxt").textContent = "";
+    return;
+  }
+  G.lost = 0;
+  const hand = h.lm, name = h.name;
+  const palmLen = dist(hand[0], hand[9]) || 1e-3;
+  G.hand = palmLen;                                       // saiz tapak = sejauh mana tangan dekat dengan kamera ini
+  const pinchR = dist(hand[4], hand[8]) / palmLen;
+  const indexOut = dist(hand[8], hand[0]) / palmLen > 1.05;
+  // "dua jari": ibu jari + telunjuk terbuka, jari lain dilipat (seperti zum di telefon)
+  const curled = [12, 16, 20].every(t => dist(hand[t], hand[0]) / palmLen < 1.15);
+  const thumbOut = dist(hand[4], hand[5]) / palmLen > .45;
+  const lPose = zoomable() && indexOut && curled && thumbOut && name !== "Closed_Fist" && name !== "Open_Palm" && name !== "Pointing_Up";
+  G.fist    = name === "Closed_Fist" ? G.fist + 1 : 0;
+  G.palm    = name === "Open_Palm"   ? G.palm + 1 : 0;
+  G.victory = name === "Victory"     ? G.victory + 1 : 0;
+  G.down    = name === "Thumb_Down"  ? G.down + 1 : 0;
+  G.rawHist.push({ x: h.cx, y: h.cy, t: now }); if(G.rawHist.length > 20) G.rawHist.shift();
+
+  // 🔒 terkunci: hanya genggam 2 saat untuk buka
+  if(S.locked){
+    cursorEl.classList.remove("show"); $("#gestTxt").textContent = "🔒";
+    if(name === "Closed_Fist"){ G.lockT ||= now; if(now - G.lockT > 2000){ G.lockT = 0; setLock(false); G.cool = now + 800; G.fist = -999; } }
+    else G.lockT = 0;
+    return;
+  }
+
+  moveCursor(h);
+  const X = G.sx * innerWidth, Y = G.sy * innerHeight;
+  cursorEl.classList.add("show");
+  cursorEl.style.transform = `translate(${X}px,${Y}px)`;
+  G.hist.push({ x: G.sx, y: G.sy, t: now }); if(G.hist.length > 16) G.hist.shift();
+
+  // 👍 / 👎 untuk kotak pengesahan
+  if(confirmCur){
+    G.tu = name === "Thumb_Up" ? G.tu + 1 : 0; G.td = name === "Thumb_Down" ? G.td + 1 : 0;
+    if(G.tu >= 8){ G.tu = 0; answerConfirm(true); } else if(G.td >= 8){ G.td = 0; answerConfirm(false); }
+    G.down = 0;
+  }
+
+  $("#gestTxt").textContent = G.state === "pinch" ? "🤏 cubit" : G.state === "zoom1" ? "🤏 zum " + Math.round(S.vz.s * 100) + "%" : (LABEL[name] || "");
+  if((G.state === "idle" || G.state === "pinch") && G.fist <= 0){ setHover(actionableAt(X, Y)); G.hoverPt = { X, Y }; }
+  if(G.state === "idle" || G.state === "pinch") rcMove(X, Y, now);       // kawal tetikus PC yang dicast ke sini
+  if(name !== "Closed_Fist") G.emptyT = 0;
+
+  switch(G.state){
+    case "idle": {
+      if(now < G.cool) return;
+      if(G.fist >= 3){
+        if(S.remotes.size && !S.drag) startCatch();      // tangkap fail yang sedang diangkat dari PC lain
+        else if(!S.drag) tryGrab();
+        else G.fist = -999;
+        if(G.fist < 0) G.emptyT = now;                 // genggam di ruang kosong
+        return;
+      }
+      // 🔒 genggam di ruang kosong selama 2 saat = kunci
+      if(feat("lock") && name === "Closed_Fist" && G.emptyT && now - G.emptyT > 2000){ G.emptyT = 0; setLock(true); return; }
+      // 🤟 tarik dari PC lain
+      G.ilyF = name === "ILoveYou" ? G.ilyF + 1 : 0;
+      if(feat("pull") && G.ilyF >= 10){ G.ilyF = 0; G.cool = now + 1000; openPull(); return; }
+      // ☝️ laser / pen
+      if(S.inkOn && name === "Pointing_Up"){ if(++G.inkF >= 2) inkPoint(X, Y); G.inkOff = 0; return; }
+      if(G.inkF && ++G.inkOff >= 4){ G.inkF = 0; inkEnd(); }
+      // ➡️ leret slaid
+      if(feat("slides") && name === "Open_Palm" && now > (G.swCool || 0)){ const sw = detectSwipe(now); if(sw){ G.swCool = now + 900; doSlide(sw); return; } }
+      G.lF = (lPose && pinchR > .5) ? G.lF + 1 : 0;
+      if(G.lF >= 5){ G.state = "zoom1"; G.lF = 0; G.zx = 0; G.z1 = { r0: pinchR, s0: S.vz.s }; setHover(null); return; }
+      G.pinchF = (pinchR < .33 && indexOut && name !== "Closed_Fist") ? G.pinchF + 1 : 0;
+      if(G.pinchF >= 3){
+        G.state = "pinch"; G.pinchF = 0; G.pinchY = G.sy; G.pinchX = G.sx;
+        cursorEl.classList.add("pinch");
+        if(G.hoverEl?.dataset.act) act(G.hoverEl);
+        else if(S.orbitMode === "pull" && G.hoverEl?.dataset.drop) requestPull(G.hoverEl.dataset.drop);
+        else if(rcOn() && rcDown(X, Y)) {}
+        else if(G.hoverEl && S.viewer) dropViewerOn(G.hoverEl);
+        return;
+      }
+      if(G.victory >= 8){ G.victory = 0; G.cool = now + 900; back(); return; }
+      if(G.down >= 15 && S.casts.size){ G.down = 0; G.cool = now + 1500; stopCast(); }
+      break;
+    }
+    case "pinch": {
+      const dy = G.sy - G.pinchY, dx = G.sx - G.pinchX; G.pinchY = G.sy; G.pinchX = G.sx;
+      if(S.rcDown){}                                                           // seret pada PC yang dikawal
+      else if(S.viewer?.kind === "img" && S.vz.s > 1.01) setZoom(S.vz.s, S.vz.tx + dx * innerWidth * 1.6, S.vz.ty + dy * innerHeight * 1.6);
+      else { const t = scrollTarget(); if(t){ t.scrollTop -= dy * innerHeight * 2.4; t.scrollLeft -= dx * innerWidth * 2.4; } }
+      if(pinchR > .48 || name === "Closed_Fist"){ G.state = "idle"; cursorEl.classList.remove("pinch"); G.cool = now + 250; rcUp(); }
+      break;
+    }
+    case "zoom1": {
+      if(lPose){ G.zx = 0; setZoom(G.z1.s0 * Math.pow(pinchR / G.z1.r0, 1.4)); }
+      else if(++G.zx >= 5){ G.state = "idle"; G.cool = now + 300; }
+      break;
+    }
+    case "grab": {
+      holo.style.transform = `translate(${X}px,${Y}px)`;
+      const hov = chipAt(X, Y);
+      setHover(hov);
+      // tahan atas planet / nama ~0.5s = tanda sebagai penerima (boleh tanda ramai)
+      if(hov && hov === G.dwellEl){ if(!G.dwellDone && now - G.dwellT > 550){ toggleMark(hov); G.dwellDone = true; } }
+      else { G.dwellEl = hov; G.dwellT = now; G.dwellDone = false; }
+      if(G.palm >= 2) localRelease();
+      break;
+    }
+    case "away": {
+      if(G.fist >= 3){ G.state = "grab"; showFlight(false); setAway(false); showHolo(holo.querySelector(".ico").innerHTML, S.drag?.item.name || "", dragSub()); }
+      else if(G.palm >= 2) localRelease();
+      break;
+    }
+    case "catch": {
+      holo.style.transform = `translate(${X}px,${Y}px)`;
+      if(!S.catch){ G.state = "idle"; hideHolo(); }
+      else if(G.palm >= 2) sendClaim();
+      break;
+    }
+  }
+}
+
+function tryGrab(){
+  let grabbed = null;
+  const pt = G.hoverPt;
+  if(S.viewer && pt){
+    const r = $("#viewer").getBoundingClientRect();
+    if(pt.X > r.left && pt.X < r.right && pt.Y > r.top && pt.Y < r.bottom && !G.hoverEl?.classList.contains("hbtn"))
+      grabbed = { kind: "file", path: S.viewer.path, name: S.viewer.name, el: null };
+  }
+  if(!grabbed && G.hoverEl?.dataset.act === "open"){
+    const it = S.items[+G.hoverEl.dataset.i];
+    if(it?.kind === "file" || it?.kind === "screen" || it?.kind === "clip") grabbed = { ...it, el: G.hoverEl };
+    else if(it?.kind === "folder" && it.path && feat("folder")) grabbed = { ...it, el: G.hoverEl };
+    else if(it?.kind === "folder") hint("Untuk hantar folder: hidupkan \"Hantar folder\" dalam ⚙ Tetapan › Ciri tambahan");
+  }
+  if(!grabbed){ G.fist = -999; return; }       // genggam di ruang kosong: abaikan sehingga tangan dibuka
+  if(!peers.size && !S.contacts.length){ hint("Tiada PC lain online & tiada kenalan"); G.fist = -999; return; }
+  G.state = "grab"; G.dwellEl = null;
+  setHover(null);
+  grabbed.el?.classList.add("held");
+  const thumb = grabbed.el?.querySelector(".ico img");
+  showHolo(thumb ? `<img src="${thumb.src}">` : itemIcon(grabbed), grabbed.name, "");
+  sfx("grab");
+  startDrag(grabbed);
+}
+
+function draw(res){
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const W = canvas.width, H = canvas.height;
+  for(const h of (res.landmarks || [])){
+    const col = (G.state === "grab" || G.state === "catch") ? "#ffb627" : G.state === "zoom2" || G.state === "zoom1" ? "#3dffa8" : "#18e0ff";
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 10;
+    for(const [a, b] of HAND){ ctx.beginPath(); ctx.moveTo(h[a].x * W, h[a].y * H); ctx.lineTo(h[b].x * W, h[b].y * H); ctx.stroke(); }
+    ctx.fillStyle = "#fff"; for(const p of h){ ctx.beginPath(); ctx.arc(p.x * W, p.y * H, 3.5, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+
+/* ======================= ZUM PAPARAN ======================= */
+function zoomable(){ return !!S.viewer && ["img", "pdf", "word", "excel", "txt"].includes(S.viewer.kind); }
+function zoomTarget(){ const b = $("#vBody"); return b.querySelector("img.full") || b.querySelector(".pdfbox,.docbox,table,pre"); }
+function applyZoom(){
+  const el = zoomTarget(), z = S.vz;
+  if(el){ if(el.tagName === "IMG") el.style.transform = `translate(${z.tx}px,${z.ty}px) scale(${z.s})`; else el.style.zoom = z.s; }
+  const b = $("#vZoom"); b.textContent = "🔍 " + Math.round(z.s * 100) + "%"; b.classList.toggle("show", Math.abs(z.s - 1) > .02);
+}
+function setZoom(s, tx, ty){
+  S.vz.s = clamp(s, .25, 8);
+  if(tx != null){ S.vz.tx = tx; S.vz.ty = ty; }
+  if(S.vz.s <= 1.001){ S.vz.tx = 0; S.vz.ty = 0; }
+  applyZoom();
+}
+$("#vBody").addEventListener("wheel", e => {
+  if(!zoomable() || !(e.ctrlKey || S.viewer.kind === "img")) return;
+  e.preventDefault(); setZoom(S.vz.s * Math.exp(-e.deltaY * .0015));
+}, { passive: false });
+$("#vBody").addEventListener("dblclick", () => { if(zoomable()) setZoom(1, 0, 0); });
+
+/* ======================= ORBIT PENGGUNA =======================
+   🙌 dua tapak tangan (atau tapak tangan kedua semasa menggenggam) → orbit muncul.
+   Planet = PC / kawan yang online (gelang dalam) & kenalan offline (gelang luar, dihantar melalui emel).
+   Campak fail ke arah planet, lepaskan atas planet, atau tahan atas beberapa planet untuk tanda ramai penerima. */
+let orbitTick = null, orbitAngle = 0;
+function orbitTargets(){
+  const on = [...peers.entries()].filter(([pid]) => liveConn(pid)).map(([pid, p]) => ({ drop: pid, name: p.name || "PC " + slotOf(pid), email: (p.email || "").toLowerCase(), online: true, room: isRoomPeer(pid) }));
+  const emails = new Set(on.map(x => x.email).filter(Boolean));
+  const off = S.contacts.filter(c => !emails.has(c.email.toLowerCase())).map(c => ({ contact: c.email, name: c.name, online: false }));
+  return { on, off };
+}
+function initials(n){ const w = String(n).trim().split(/\s+/); return ((w[0] || "?")[0] + (w[1] ? w[1][0] : (w[0] || "")[1] || "")).toUpperCase(); }
+function renderOrbit(){
+  if(!S.orbitOpen) return;
+  const { on, off } = orbitTargets();
+  const box = $("#planets"); box.innerHTML = "";
+  const mk = (t, ring, i, n) => {
+    const el = document.createElement("div");
+    el.className = "planet ia" + (t.online ? "" : " off");
+    if(t.drop) el.dataset.drop = t.drop; else el.dataset.contact = t.contact;
+    el.dataset.ring = ring; el.dataset.i = i; el.dataset.n = n;
+    const hold = t.drop ? holdingOf(t.drop) : null, casting = t.drop && S.casts.has(t.drop);
+    const viewing = t.drop ? peers.get(t.drop)?.viewing : null;
+    const st = S.orbitMode === "pull" ? (t.online ? (viewing ? "📄 " + esc(viewing) : "🖥️ skrin") : "offline")
+      : hold ? "✊ " + esc(hold.name) : casting ? "🖥️ menerima cast" : t.online ? (t.room ? "● online" : "🌐 online") : "✉️ emel";
+    el.innerHTML = `<div class="av">${esc(initials(t.name))}${hold ? '<span class="hb">✊</span>' : ""}<span class="ck">✓</span></div>` +
+      `<div class="nm">${esc(t.name)}</div><div class="st">${st}</div>`;
+    box.appendChild(el);
+  };
+  on.forEach((t, i) => mk(t, 1, i, on.length));
+  if(S.orbitMode !== "pull") off.forEach((t, i) => mk(t, 2, i, off.length));
+  const d = S.drag;
+  if(S.orbitMode === "pull"){
+    $("#orbitCore").innerHTML = `<div class="ico">🤟</div><div class="lbl">TARIK<small>pilih PC</small></div>`;
+    $("#orbitHint").textContent = "🤏 Cubit planet untuk tarik fail yang sedang dibuka (atau skrinnya) · ✌️ tutup";
+    positionPlanets(); return;
+  }
+  $("#orbitCore").innerHTML = d
+    ? `<div class="ico">${itemIcon(d.item)}</div><div class="lbl">${esc(d.item.name)}</div>`
+    : `<div class="ico">🪐</div><div class="lbl">${esc(S.me.name)}<small>${on.length} online · ${off.length} kenalan</small></div>`;
+  $("#orbitHint").textContent = d
+    ? "Campak ke planet · tahan atas planet untuk tanda ramai penerima · ✋ lepas untuk hantar"
+    : (on.length + off.length ? "✊ Genggam fail & campak ke planet · 🙌 dua tapak tangan / ✌️ untuk tutup" : "Belum ada pengguna lain · tambah kenalan dalam ⚙ Tetapan");
+  positionPlanets(); refreshMarks();
+}
+function positionPlanets(){
+  const W = innerWidth, H = innerHeight, cx = W / 2, cy = H / 2, ex = Math.min(1.6, W / H);
+  const R1 = Math.min(W, H) * .25, R2 = Math.min(W, H) * .40;
+  $("#ring1").style.cssText = `width:${R1 * 2 * ex}px;height:${R1 * 2}px`;
+  $("#ring2").style.cssText = `width:${R2 * 2 * ex}px;height:${R2 * 2}px`;
+  for(const el of $("#planets").children){
+    const ring = +el.dataset.ring, i = +el.dataset.i, n = Math.max(+el.dataset.n, 1);
+    const R = ring === 1 ? R1 : R2;
+    const a = orbitAngle * (ring === 1 ? 1 : -.6) + i / n * Math.PI * 2 + (ring === 2 ? Math.PI / n : 0) - Math.PI / 2;
+    el.style.left = (cx + Math.cos(a) * R * ex) + "px";
+    el.style.top = (cy + Math.sin(a) * R) + "px";
+  }
+}
+function openOrbit(auto){
+  if(S.orbitOpen) return;
+  S.orbitOpen = true; S.orbitAuto = !!auto;
+  $("#orbit").classList.add("show"); document.body.classList.add("orbitOn");
+  renderOrbit();
+  orbitTick = setInterval(() => { if(!S.drag) orbitAngle += .004; positionPlanets(); }, 50);
+  speak(auto ? "Orbit" : "Orbit dibuka");
+}
+function closeOrbit(){
+  if(!S.orbitOpen) return;
+  S.orbitOpen = false; S.orbitAuto = false; S.orbitMode = null;
+  $("#orbit").classList.remove("show"); document.body.classList.remove("orbitOn");
+  clearInterval(orbitTick); setInteractive(false);
+}
+function toggleOrbit(){ S.orbitOpen ? closeOrbit() : openOrbit(false); }
+// campak: arah gerakan tangan sebelum dilepas → planet yang paling sejajar (±28°)
+function flingPick(px, py, vx, vy){
+  const sp = Math.hypot(vx, vy); if(sp < 700) return null;
+  let best = null;
+  for(const el of $("#planets").children){
+    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + 32;
+    const dx = cx - px, dy = cy - py, dd = Math.hypot(dx, dy);
+    if(dd < 40) return el;
+    const ang = Math.acos(clamp((dx * vx + dy * vy) / (dd * sp), -1, 1)) * 180 / Math.PI;
+    if(ang < 28 && (!best || ang < best.ang)) best = { el, ang };
+  }
+  return best ? best.el : null;
+}
+function flingTarget(){
+  const now = performance.now(), pts = G.hist.filter(p => now - p.t < 340 && now - p.t > 30);
+  if(pts.length < 2) return null;
+  const a = pts[0], b = pts[pts.length - 1], dt = (b.t - a.t) / 1000; if(dt <= 0) return null;
+  return flingPick(G.sx * innerWidth, G.sy * innerHeight, (b.x - a.x) * innerWidth / dt, (b.y - a.y) * innerHeight / dt);
+}
+// fail yang sedang dibuka → cubit / klik atas planet atau nama
+function dropViewerOn(el){
+  const t = targetOfEl(el); if(!t || !S.viewer) return;
+  const item = { kind: "file", path: S.viewer.path, name: S.viewer.name };
+  flyOut(ICON[kindOf(item.name)], el);
+  if(t.type === "contact") deliverToContact(item, null, t.contact); else sendTo(t.pid, item);
+}
+
+/* ======================= KENALAN, SUARA & EMEL =======================
+   Semasa menggenggam fail, sebut nama penerima:
+   - nama PC / kenalan yang sedang online  → terus dihantar (P2P)
+   - kenalan yang tidak online             → emel melalui Google Apps Script (fail disimpan di Drive);
+                                             bila dia buka GestureCast / pautan emel, fail terus ditarik & dibuka
+   - nama tiada dalam senarai              → minta emel, simpan sebagai kenalan, kemudian hantar */
+const EMAIL_RX = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+const LS = {
+  get: (k, d) => { try{ const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); }catch{ return d; } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+};
+function loadPersonal(){
+  S.myEmail = LS.get("gc_email", "") || "";
+  const v = LS.get("gc_voice", {}); S.voiceOn = v.on !== false; S.voiceLang = v.lang || "ms-MY";
+  S.relay = Object.assign({ url: "", key: "", portal: "" }, LS.get("gc_relay", {}));
+  S.contacts = LS.get("gc_contacts", []);
+}
+function saveContacts(){ LS.set("gc_contacts", S.contacts); }
+const contactByEmail = e => S.contacts.find(c => c.email.toLowerCase() === String(e).toLowerCase()) || { name: e, email: e };
+function upsertContact(name, email){
+  email = email.trim().toLowerCase();
+  const c = S.contacts.find(x => x.email.toLowerCase() === email);
+  if(c){ if(name) c.name = name; } else S.contacts.push({ name: name || email.split("@")[0], email });
+  saveContacts(); sayHello();
+  return S.contacts.find(x => x.email.toLowerCase() === email);
+}
+function parseContacts(text){
+  const out = [];
+  for(const line of text.split(/\r?\n/)){
+    const m = /^\s*(.*?)[\s,;<]+([^\s<>,;]+@[^\s<>,;]+?)>?\s*$/.exec(line);
+    if(m && EMAIL_RX.test(m[2])) out.push({ name: m[1].trim() || m[2].split("@")[0], email: m[2].toLowerCase() });
+  }
+  return out;
+}
+
+// identiti peribadi: setiap pengguna boleh dihubungi melalui emelnya, walaupun di lokasi / kumpulan lain
+function hashId(s){
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for(let i = 0; i < s.length; i++){ const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+}
+const personalId = email => "gcu-" + hashId(String(email).trim().toLowerCase());
+const isRoomPeer = pid => String(pid).startsWith(prefix());
+let ipeer = null;
+function startIdentity(){
+  if(ipeer){ try{ ipeer.destroy(); }catch{} ipeer = null; }
+  if(!S.myEmail || !window.Peer) return;
+  const p = ipeer = new Peer(personalId(S.myEmail), { debug: 1, ...peerOpts });
+  p.on("connection", c => setupConn(c));
+  p.on("call", handleIncomingCall);
+  p.on("disconnected", () => { if(p === ipeer && !p.destroyed) setTimeout(() => { try{ p.reconnect(); }catch{} }, 2000); });
+  p.on("error", err => { if(err.type !== "unavailable-id" && err.type !== "peer-unavailable") console.warn("identiti", err.type); });
+}
+function helloMsg(pid){
+  const m = { t: "hello", name: S.me.name, cam: S.hasCam, email: S.myEmail, viewing: S.viewer ? S.viewer.name : null };
+  if(isRoomPeer(pid)) m.cfg = { relay: S.relay, contacts: S.contacts };     // hanya kongsi dengan PC dalam kumpulan sendiri
+  return m;
+}
+function sayHello(){ for(const pid of peers.keys()) sendPeer(pid, helloMsg(pid)); }
+function adoptCfg(cfg){
+  let changed = false;
+  if(cfg.relay && cfg.relay.url && !S.relay.url){ S.relay = { url: cfg.relay.url, key: cfg.relay.key || "", portal: cfg.relay.portal || "" }; LS.set("gc_relay", S.relay); changed = true; }
+  else if(cfg.relay && !S.relay.portal && cfg.relay.portal){ S.relay.portal = cfg.relay.portal; LS.set("gc_relay", S.relay); }
+  for(const c of (cfg.contacts || [])){
+    if(c && c.email && EMAIL_RX.test(c.email) && !S.contacts.some(x => x.email.toLowerCase() === c.email.toLowerCase())){ S.contacts.push({ name: c.name, email: c.email.toLowerCase() }); changed = true; }
+  }
+  if(changed){ saveContacts(); checkInbox(); }
+}
+function peerByEmail(email){
+  email = String(email).toLowerCase();
+  const hit = [...peers.entries()].find(([pid, p]) => liveConn(pid) && (p.email || "").toLowerCase() === email);
+  return hit ? hit[0] : null;
+}
+async function reachEmail(email, ms = 4500){
+  let pid = peerByEmail(email); if(pid) return pid;
+  if(!peer || !peer.open) return null;
+  const id = personalId(email);
+  if(!liveConn(id)){ pending[id] = Date.now(); setupConn(peer.connect(id, { reliable: true, metadata: { name: S.me.name, cam: S.hasCam, email: S.myEmail } })); }
+  const t0 = Date.now();
+  while(Date.now() - t0 < ms){ if(liveConn(id)) return id; pid = peerByEmail(email); if(pid) return pid; await sleep(200); }
+  return null;
+}
+
+// --- suara ---
+const FILL = new Set("hantar hantarkan kirim kirimkan bagi beri berikan send give pass to kepada ke pada untuk kat dekat fail file ini itu this tolong please sila".split(" "));
+const normTxt = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w && !FILL.has(w)).join(" ");
+function lev(a, b){
+  const m = a.length, n = b.length; if(!m) return n; if(!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for(let i = 1; i <= m; i++){
+    const cur = [i];
+    for(let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+const sim = (a, b) => (!a || !b) ? 0 : a === b ? 1 : 1 - lev(a, b) / Math.max(a.length, b.length);
+function nameScore(name, said){
+  const n = normTxt(name); if(!n || !said) return 0;
+  if(n.replace(/ /g, "") === said.replace(/ /g, "")) return 1;
+  let best = sim(n, said);
+  for(const a of n.split(" ")) for(const b of said.split(" ")) if(a.length > 1 && b.length > 1) best = Math.max(best, sim(a, b) * 0.95);
+  return best;
+}
+function matchSpoken(alts){
+  let best = null, said0 = "";
+  for(const raw of alts){
+    const low = String(raw).toLowerCase();
+    if(/\b(batal|cancel|tak jadi|tidak jadi)\b/.test(low)) return { type: "cancel" };
+    if(/orang baru|kenalan baru|new person/.test(low)) return { type: "new", said: "" };
+    const said = normTxt(raw); if(!said) continue;
+    if(!said0) said0 = said;
+    for(const [pid, p] of peers) if(liveConn(pid) && p.name){ const s = nameScore(p.name, said); if(!best || s > best.score) best = { type: "peer", pid, name: p.name, score: s }; }
+    for(const c of S.contacts){ const s = nameScore(c.name, said); if(!best || s > best.score + 0.001) best = { type: "contact", contact: c, name: c.name, score: s }; }
+  }
+  if(best && best.score >= 0.72){
+    if(best.type === "contact"){ const pid = peerByEmail(best.contact.email); if(pid) return { type: "peer", pid, name: best.name, score: best.score }; }
+    return best;
+  }
+  if(said0 && said0.length >= 2) return { type: "new", said: said0.replace(/\b\w/g, c => c.toUpperCase()) };
+  return null;
+}
+let rec = null, voiceTok = 0;
+function setMic(text){ const m = $("#mic"); if(text){ m.textContent = text; m.classList.add("show"); } else m.classList.remove("show"); }
+const voiceNames = () => [...new Set([...[...peers.values()].map(p => p.name), ...S.contacts.map(c => c.name)].filter(Boolean))];
+function startVoice(){
+  if(!S.voiceOn) return;
+  const tok = ++voiceTok;
+  if(gc.listen){                                   // exe: pengecam suara Windows (System.Speech)
+    setMic("🎤 Sebut nama penerima…");
+    (async () => {
+      while(S.drag && tok === voiceTok){
+        const r = await gc.listen(voiceNames()).catch(e => ({ error: cleanErr(e) }));
+        if(tok !== voiceTok || !S.drag) break;
+        if(r.text){ setMic("🎤 \"" + r.text + "\""); voiceHeard([r.text]); break; }
+        if(r.error && r.error !== "timeout"){ setMic("🎤 " + r.error); break; }
+      }
+    })();
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR) return;
+  S.voiceErr = null;
+  const r = rec = new SR();
+  r.lang = S.voiceLang || "ms-MY"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 4;
+  r.onresult = e => {
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const res = e.results[i], alts = [...res].map(a => a.transcript);
+      setMic("🎤 \"" + alts[0].trim() + "\"");
+      if(res.isFinal) voiceHeard(alts);
+    }
+  };
+  r.onerror = e => { if(["not-allowed", "service-not-allowed", "audio-capture", "network"].includes(e.error)){ S.voiceErr = e.error; setMic("🎤 suara tidak tersedia (" + e.error + ")"); } };
+  r.onend = () => { if(rec === r && S.drag && !S.voiceErr){ try{ r.start(); }catch{} } };
+  try{ r.start(); setMic("🎤 Sebut nama penerima…"); }catch{}
+}
+function stopVoice(){
+  voiceTok++; setMic("");
+  try{ gc.listenStop?.(); }catch{}
+  if(rec){ const r = rec; rec = null; try{ r.abort(); }catch{} }
+}
+function speak(t){
+  try{ if(!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = S.voiceLang || "ms-MY"; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch{}
+}
+// "hantar ke Ali, Siti dan Abu" → beberapa nama
+function splitNames(s){ return String(s).split(/\s*(?:,|&|\+|\bdan\b|\band\b|\bserta\b)\s*/i).map(x => x.trim()).filter(Boolean); }
+function voiceHeard(alts){
+  if(!S.drag || S.drag.done) return;
+  const parts = splitNames(alts[0]);
+  if(parts.length > 1){
+    const ms = parts.map(p => matchSpoken([p])).filter(Boolean);
+    if(ms.some(m => m.type === "cancel")) return endDrag("cancel");
+    const known = [], unknown = [];
+    for(const m of ms){
+      if(m.type === "peer") known.push({ type: "peer", pid: m.pid, name: m.name });
+      else if(m.type === "contact") known.push({ type: "contact", contact: m.contact, name: m.name });
+      else if(m.said) unknown.push(m.said);
+    }
+    if(!known.length && !unknown.length) return;
+    return deliverWithUnknown(known, unknown);
+  }
+  const m = matchSpoken(alts);
+  if(!m) return;
+  if(m.type === "cancel") return endDrag("cancel");
+  if(m.type === "peer"){ speak("Hantar kepada " + m.name); return decide(m.pid); }
+  if(m.type === "contact") return deliverFromDrag(m.contact);
+  return deliverWithUnknown([], m.said ? [m.said] : [""]);
+}
+async function deliverWithUnknown(known, unknown){
+  const d = S.drag; if(!d || d.done) return;
+  for(const t of d.marks.values()) known.push(t);           // termasuk planet yang sudah ditanda
+  if(!unknown.length) return deliverTargets(known);
+  const item = d.item, el = d.el;
+  endDrag("voice"); el?.classList.add("held");
+  for(const name of unknown){ const c = await askContact(name); if(c) known.push({ type: "contact", contact: c, name: c.name }); }
+  const list = dedupeTargets(known);
+  if(!list.length){ el?.classList.remove("held"); return; }
+  if(list.length === 1){ const t = list[0]; return t.type === "peer" ? sendTo(t.pid, item, el) : deliverToContact(item, el, t.contact); }
+  return sendMany(item, el, list);
+}
+function deliverFromDrag(contact){
+  const d = S.drag; if(!d || d.done || !contact) return;
+  const item = d.item, el = d.el;
+  endDrag("voice"); el?.classList.add("held");
+  flyOut(itemIcon(item));
+  return deliverToContact(item, el, contact);
+}
+// pulang: true (terus), "email" (melalui emel) atau false
+async function deliverToContact(item, el, c, opts = {}){
+  if(!opts.quiet) speak("Hantar kepada " + c.name);
+  const f = $("#flight");
+  if(!opts.quiet){ f.innerHTML = `<span class="big">🔎</span><div>Mencari <b>${esc(c.name)}</b>…<small>${esc(c.email)}</small></div>`; f.classList.add("show"); }
+  const pid = c.email && c.email.toLowerCase() !== S.myEmail ? await reachEmail(c.email) : null;
+  if(!opts.quiet) f.classList.remove("show");
+  if(item.kind === "clip"){ el?.classList.remove("held"); if(pid) return sendClip(pid); toast(`${c.name} tidak online: papan klip hanya untuk penerima online`, "err"); return false; }
+  if(item.kind === "folder"){ try{ item = await buildZip(item); }catch(e){ el?.classList.remove("held"); toast("Folder gagal: " + cleanErr(e), "err"); return false; } }
+  if(pid){
+    if(!opts.quiet) toast(`🟢 ${c.name} online: hantar terus`, "ok");
+    if(item.kind === "screen"){ el?.classList.remove("held"); return castTo(pid); }
+    return transfer(pid, item, el, opts);
+  }
+  if(item.kind === "screen"){ el?.classList.remove("held"); toast(`${c.name} tidak online. Cast skrin perlukan penerima yang sedang online.`, "err"); return false; }
+  return emailFile(item, el, c, opts);
+}
+
+// --- emel melalui Google Apps Script ---
+const MAX_EMAIL_FILE = 35 * 1024 * 1024;
+function toB64(u8){ let s = ""; for(let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function fromB64(b64){ const s = atob(b64), u = new Uint8Array(s.length); for(let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+const portalUrl = () => S.relay.portal || (location.protocol === "https:" ? location.origin + location.pathname : "");
+async function relayCall(url, body){
+  const r = await fetch(url, { method: "POST", body: JSON.stringify(body) });   // text/plain: tiada preflight CORS
+  const j = await r.json();
+  if(!j.ok) throw new Error(j.err || "peti emel gagal");
+  return j;
+}
+async function emailFile(item, el, c, opts = {}){
+  const done = () => el?.classList.remove("held");
+  if(!S.relay.url || !S.relay.key){ done(); toast(`${c.name} tidak online. Untuk hantar melalui emel, tetapkan Peti Emel dalam ⚙ Tetapan.`, "err"); return false; }
+  const f = $("#flight");
+  try{
+    const size = await itemSize(item);
+    if(size > MAX_EMAIL_FILE) throw new Error("fail melebihi 35MB, terlalu besar untuk emel");
+    if(!opts.quiet){ f.innerHTML = `<span class="big">✉️</span><div>Menghantar emel kepada <b>${esc(c.name)}</b>…<small>${esc(item.name)} · ${fmtSize(size)}</small></div>`; f.classList.add("show"); }
+    const bytes = await itemAll(item);
+    await relayCall(S.relay.url, { action: "send", key: S.relay.key, to: c.email, toName: c.name, fromName: S.me.name, fromEmail: S.myEmail,
+      name: item.name, size, data: toB64(bytes), portal: portalUrl(), relay: S.relay.url });
+    opts.onProgress?.(1);
+    toast(`✉️ Emel dihantar kepada ${c.name}: fail terbuka bila dia buka emel / GestureCast`, "ok");
+    histAdd({ id: uid(), dir: "out", method: "email", name: item.name, who: c.name, email: c.email });
+    audit("emel", { name: item.name, size, to: c.email, method: "email" }); sfx("whoosh");
+    if(!opts.quiet) speak("Emel dihantar kepada " + c.name);
+    return "email";
+  }catch(e){ console.error(e); toast(`Emel kepada ${c.name} gagal: ` + cleanErr(e), "err"); return false; }
+  finally{ done(); if(!opts.quiet) f.classList.remove("show"); }
+}
+// tarik fail dari peti emel (pautan emel #get=… atau semakan peti masuk)
+async function pullRelayItem(url, it, key){
+  const j = await relayCall(url, { action: "get", id: it.id, token: it.token, key: key || "" });
+  renderIncoming(`<span class="big">⬇️</span><div><b>${esc(j.name)}</b><small>dari ${esc(j.from || "emel")}</small></div>`);
+  try{
+    const bytes = fromB64(j.data);
+    const rid = await gc.recvBegin(j.name);
+    for(let o = 0; o < bytes.length; o += 1048576) await gc.recvWrite(rid, bytes.slice(o, o + 1048576));
+    const res = await gc.recvEnd(rid);
+    flyIn(kindOf(res.name));
+    toast(`📥 ${res.name} ${res.opened ? "dibuka" : "diterima"} (dari ${j.from || "emel"})`, "ok");
+    openReceived(res);
+    if(S.explorerOpen) gc.places().then(p => { S.places = p; loadDir(false); });
+  } finally { renderIncoming(); }
+}
+let inboxBusy = false;
+async function checkInbox(){
+  if(inboxBusy || !S.relay.url || !S.relay.key || !S.myEmail) return;
+  inboxBusy = true;
+  try{
+    const j = await relayCall(S.relay.url, { action: "inbox", key: S.relay.key, email: S.myEmail });
+    for(const it of (j.items || [])){ try{ await pullRelayItem(S.relay.url, it, S.relay.key); }catch(e){ console.warn("tarik", e); } }
+  }catch(e){ console.warn("peti masuk", e); }
+  finally{ inboxBusy = false; }
+}
+function handleLink(){
+  const h = new URLSearchParams(location.hash.slice(1));
+  const g = h.get("get"), url = h.get("relay");
+  if(!g || !url) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  const [id, token] = g.split(".");
+  pullRelayItem(url, { id, token }).catch(e => toast("Gagal ambil fail: " + cleanErr(e), "err"));
+}
+
+// --- kenalan baharu (pulang Promise<kenalan | null>) ---
+let askState = null;
+function askContact(name){
+  return new Promise(resolve => {
+    askState = { resolve };
+    $("#askName").value = name || ""; $("#askEmail").value = "";
+    $("#askHeard").textContent = name ? `"${name}" belum ada dalam senarai kenalan. Masukkan emelnya:` : "Masukkan nama & emel penerima:";
+    $("#ask").classList.add("show");
+    setInteractive(true, true);
+    setTimeout(() => $(name ? "#askEmail" : "#askName").focus(), 60);
+    speak(name ? name + " belum ada dalam senarai. Sila masukkan emel." : "Sila masukkan emel penerima.");
+  });
+}
+function closeAsk(){ $("#ask").classList.remove("show"); setInteractive(false); }
+$("#askOk").onclick = () => {
+  const name = $("#askName").value.trim(), email = $("#askEmail").value.trim();
+  if(!EMAIL_RX.test(email)) return toast("Emel tidak sah", "err");
+  const st = askState; askState = null; closeAsk();
+  st?.resolve(upsertContact(name, email));
+};
+$("#askCancel").onclick = () => { const st = askState; askState = null; closeAsk(); toast("Dibatalkan"); st?.resolve(null); };
+$("#askEmail").addEventListener("keydown", e => { if(e.key === "Enter") $("#askOk").click(); });
+
+/* ======================= CIRI TAMBAHAN =======================
+   Semua MATI secara lalai: app berfungsi seperti asal. Hidupkan satu-satu dalam ⚙ Tetapan › Ciri tambahan. */
+const FEATS = {
+  clip:    "📋 Lempar papan klip (Ctrl+C di satu PC, lempar ke PC lain)",
+  folder:  "📁 Hantar folder (dizip & diekstrak automatik)",
+  pull:    "🤟 Tarik fail / skrin dari PC lain (tahan 🤟), dan benarkan PC lain tarik dari PC ini",
+  remote:  "🖱️ Kawalan jauh semasa cast: kawal PC yang dicast ke sini, dan benarkan PC ini dikawal",
+  slides:  "➡️ Leret tangan untuk slaid / halaman seterusnya",
+  ink:     "🖊️ Penunjuk laser & lukis di udara atas skrin (☝️ telunjuk)",
+  search:  "🔎 Cari fail dengan suara atau taip",
+  lock:    "🔒 Kunci isyarat (genggam di ruang kosong 2 saat untuk kunci / buka)",
+  history: "🕘 Sejarah pemindahan & tarik balik (undo)",
+  audit:   "📊 Log audit ke Google Sheet (perlu Peti Emel)",
+  sound:   "🔊 Bunyi kesan (whoosh, ding)",
+};
+const feat = k => !!(S.feat && S.feat[k]);
+const itemIcon = it => it.kind === "screen" ? "🖥️" : it.kind === "clip" ? "📋" : it.kind === "folder" ? "📁" : ICON[kindOf(it.name || "")];
+const castShown = () => $("#castView").classList.contains("show") && !!S.incomingCall;
+function loadFeatures(){
+  S.feat = LS.get("gc_feat", {});
+  const c = LS.get("gc_ctrl", {});
+  S.recvMode = c.recvMode === "ask" ? "ask" : "auto";
+  S.pullAuto = !!c.pullAuto;
+  S.cursorMode = c.cursorMode === "abs" ? "abs" : "rel";
+  S.sens = clamp(+c.sens || 2.4, 1, 5);
+  S.sec = { verify: ["face", "code", "none"].includes(c.verify) ? c.verify : "face", hide: c.hide !== false };
+  S.hist = LS.get("gc_hist", []);
+  S.inRecs = LS.get("gc_inrecs", []);
+  applyFeatureUI();
+}
+function saveFeatures(){ LS.set("gc_feat", S.feat); LS.set("gc_ctrl", { recvMode: S.recvMode, pullAuto: S.pullAuto, cursorMode: S.cursorMode, sens: S.sens, verify: S.sec.verify, hide: S.sec.hide }); }
+function applyFeatureUI(){
+  for(const k of ["search", "history", "ink"]) document.body.classList.toggle("f-" + k, feat(k));
+  document.body.classList.toggle("can-float", "documentPictureInPicture" in window && !window.gc);
+  updateInstallUI();
+  updateInkBar();
+}
+
+/* --- bunyi (dijana WebAudio, tiada fail bunyi) --- */
+let actx = null;
+function sfx(kind){
+  if(!feat("sound")) return;
+  try{
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if(actx.state === "suspended") actx.resume();
+    const t = actx.currentTime, out = actx.createGain(); out.connect(actx.destination);
+    if(kind === "whoosh"){
+      const len = .45, buf = actx.createBuffer(1, Math.floor(actx.sampleRate * len), actx.sampleRate), d = buf.getChannelData(0);
+      for(let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const src = actx.createBufferSource(); src.buffer = buf;
+      const f = actx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.2;
+      f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(3500, t + len);
+      out.gain.setValueAtTime(.0001, t); out.gain.exponentialRampToValueAtTime(.5, t + .08); out.gain.exponentialRampToValueAtTime(.0001, t + len);
+      src.connect(f); f.connect(out); src.start(t); src.stop(t + len);
+      return;
+    }
+    const notes = { ding: [880, 1320], grab: [520], ask: [660, 880], err: [220, 180], lock: [440, 330] }[kind] || [600];
+    notes.forEach((fq, i) => {
+      const o = actx.createOscillator(), g = actx.createGain(), s = t + i * .12, dur = kind === "grab" ? .08 : .45;
+      o.type = kind === "err" ? "square" : "sine"; o.frequency.value = fq;
+      g.gain.setValueAtTime(.0001, s); g.gain.exponentialRampToValueAtTime(kind === "grab" ? .15 : .28, s + .02); g.gain.exponentialRampToValueAtTime(.0001, s + dur);
+      o.connect(g); g.connect(out); o.start(s); o.stop(s + dur + .05);
+    });
+  }catch{}
+}
+
+/* --- pengesahan terima / tolak (👍 / 👎 atau klik) --- */
+const confirmQ = []; let confirmCur = null;
+function confirmAsk(html, icon){
+  return new Promise(res => { confirmQ.push({ html, icon, res }); if(!confirmCur) nextConfirm(); });
+}
+function nextConfirm(){
+  confirmCur = confirmQ.shift() || null;
+  if(!confirmCur){ $("#confirm").classList.remove("show"); return; }
+  $("#cfText").innerHTML = confirmCur.html; $("#cfIcon").textContent = confirmCur.icon || "📥";
+  $("#confirm").classList.add("show"); sfx("ask"); setInteractive(true);
+  confirmCur.timer = setTimeout(() => answerConfirm(false), 60000);
+}
+function answerConfirm(ok){
+  const c = confirmCur; if(!c) return;
+  clearTimeout(c.timer); confirmCur = null; c.res(!!ok);
+  $("#confirm").classList.remove("show"); setInteractive(false);
+  setTimeout(nextConfirm, 200);
+}
+$("#cfYes").onclick = () => answerConfirm(true);
+$("#cfNo").onclick = () => answerConfirm(false);
+// tawaran sebelum hantar: penerima balas ok / tolak (mod "terus terima" = ok serta-merta)
+const offers = new Map();
+function offer(conn, info){
+  return new Promise(resolve => {
+    const t = setTimeout(() => { offers.delete(info.id); resolve(false); }, 95000);
+    offers.set(info.id, ok => { clearTimeout(t); resolve(ok); });
+    conn.send({ t: "offer", ...info });
+  });
+}
+const expected = pid => S.expect.has(pid) && Date.now() - S.expect.get(pid) < 90000;   // saya yang minta (tarik / undo)
+async function onOffer(pid, d, conn){
+  let ok = true;
+  if(S.recvMode === "ask" && !expected(pid)){
+    const what = d.what === "clip" ? "papan klip" : d.what === "folder" ? `folder <b>${esc(d.name)}</b>` : `<b>${esc(d.name)}</b>`;
+    ok = await confirmAsk(`<b>${esc(nameOf(pid))}</b> mahu hantar ${what}${d.size ? " (" + fmtSize(d.size) + ")" : ""}`,
+      d.what === "clip" ? "📋" : d.what === "folder" ? "📁" : ICON[kindOf(d.name || "")]);
+  }
+  conn.send({ t: "offer-re", id: d.id, ok });
+}
+
+/* --- sejarah, tarik balik (undo) & log audit --- */
+function histAdd(e){
+  e.t = Date.now(); S.hist.unshift(e); if(S.hist.length > 80) S.hist.length = 80;
+  LS.set("gc_hist", S.hist);
+  if($("#history").classList.contains("show")) renderHistory();
+}
+function inRecAdd(r){ S.inRecs.unshift(r); if(S.inRecs.length > 80) S.inRecs.length = 80; LS.set("gc_inrecs", S.inRecs); }
+function renderHistory(){
+  const box = $("#histList");
+  if(!S.hist.length){ box.innerHTML = `<p class="tip">Belum ada pemindahan.</p>`; return; }
+  box.innerHTML = S.hist.slice(0, 60).map(h => {
+    const tm = new Date(h.t).toLocaleTimeString("ms-MY", { hour: "2-digit", minute: "2-digit" });
+    const canUndo = h.dir === "out" && h.method === "p2p" && !h.undo && (liveConn(h.pid) || (h.email && peerByEmail(h.email)));
+    const st = h.undo === "done" ? "↩ ditarik balik" : h.undo === "pending" ? "⏳ menarik balik…" : h.status || "";
+    return `<div class="hrow ${h.dir}"><span class="ht">${tm}</span><span class="hd">${h.dir === "out" ? "⬆" : "⬇"}</span>` +
+      `<span class="hn">${esc(h.name)}</span><span class="hw">${h.dir === "out" ? "→ " : "← "}${esc(h.who || "")}</span>` +
+      `<span class="hm">${h.method === "email" ? "✉️" : h.method === "clip" ? "📋" : h.method === "cast" ? "🖥️" : h.method === "pull" ? "🤟" : "⚡"}${h.moved ? " pindah" : ""}</span>` +
+      (canUndo ? `<span class="act" data-act="undo" data-id="${h.id}">↩ Tarik balik</span>` : `<span class="hs">${esc(st)}</span>`) + `</div>`;
+  }).join("");
+}
+function openHistory(){ renderHistory(); $("#history").classList.add("show"); }
+function closeHistory(){ $("#history").classList.remove("show"); setInteractive(false); }
+function undoTransfer(id){
+  const h = S.hist.find(x => x.id === id); if(!h) return;
+  const pid = liveConn(h.pid) ? h.pid : (h.email ? peerByEmail(h.email) : null);
+  if(!pid) return toast(`${h.who} tidak online: tak dapat tarik balik`, "err");
+  S.expect.set(pid, Date.now());
+  const dir = h.srcPath ? h.srcPath.replace(/[\\/][^\\/]*$/, "") : "";
+  sendPeer(pid, { t: "undo-req", id, restoreTo: dir, name: h.name });
+  h.undo = "pending"; LS.set("gc_hist", S.hist); renderHistory();
+  toast(`↩ Meminta ${h.who} pulangkan ${h.name}…`);
+}
+async function onUndoReq(pid, d){
+  const email = (peers.get(pid)?.email || "").toLowerCase();
+  const r = S.inRecs.find(x => x.id === d.id && (x.pid === pid || (email && x.email === email)));
+  if(!r) return sendPeer(pid, { t: "undo-no", id: d.id, why: "fail tiada dalam rekod" });
+  let st; try{ st = await gc.stat(r.path); }catch{ return sendPeer(pid, { t: "undo-no", id: d.id, why: "fail sudah dipadam / dialih" }); }
+  const opts = { forceMove: true, restoreTo: d.restoreTo || "", undoOf: d.id, quiet: true };
+  const orig = d.name || r.name;                                   // pulang dengan nama asal
+  const ok = st.dir ? await sendFolder(pid, { kind: "folder", name: orig.replace(/\.zip$/i, ""), path: r.path }, null, opts)
+                    : await transfer(pid, { kind: "file", path: r.path, name: orig }, null, opts);
+  if(ok){ S.inRecs = S.inRecs.filter(x => x !== r); LS.set("gc_inrecs", S.inRecs); toast(`↩ ${r.name} dipulangkan kepada ${nameOf(pid)}`, "ok"); if(S.explorerOpen) loadDir(false); }
+}
+const auditQ = []; let auditShown = false;
+function audit(action, o = {}){
+  if(!feat("audit") || !S.relay.url || !S.relay.key) return;
+  auditQ.push([new Date().toISOString(), S.me.name, S.myEmail, action, o.name || "", o.size || "", o.to || "", o.method || "", o.status || "ok"]);
+}
+async function flushAudit(){
+  if(!auditQ.length || !S.relay.url || !S.relay.key) return;
+  const rows = auditQ.splice(0, auditQ.length);
+  try{
+    const j = await relayCall(S.relay.url, { action: "log", key: S.relay.key, rows });
+    if(!auditShown && j.url){ auditShown = true; console.info("Log audit:", j.url); }
+  }catch(e){ auditQ.unshift(...rows); console.warn("log audit", e); }
+}
+setInterval(flushAudit, 15000);
+
+/* --- papan klip --- */
+async function sendClip(pid){
+  const who = nameOf(pid), conn = liveConn(pid);
+  if(!conn){ toast(who + " offline", "err"); return false; }
+  let c;
+  try{ c = await gc.clipRead(); }catch(e){ toast("Tak dapat baca papan klip: " + cleanErr(e), "err"); return false; }
+  if(!c || (!c.text && !(c.image && c.image.byteLength))){ toast("Papan klip kosong: salin (Ctrl+C) sesuatu dahulu", "err"); return false; }
+  const id = uid(), label = c.image && c.image.byteLength ? "📋 gambar" : "📋 " + c.text.slice(0, 40);
+  if(!(await offer(conn, { id, what: "clip", name: label, size: c.image ? c.image.byteLength : c.text.length }))){ toast(`${who} menolak papan klip`, "err"); return false; }
+  conn.send({ t: "clip", id, text: c.text || "", image: c.image && c.image.byteLength ? c.image.slice().buffer : null });
+  sfx("whoosh"); toast(`📋 Papan klip dihantar ke ${who}`, "ok");
+  histAdd({ id, dir: "out", method: "clip", name: label, who, pid });
+  audit("papan klip", { name: label, to: who, method: "p2p" });
+  return true;
+}
+async function onClip(pid, d){
+  const img = d.image ? new Uint8Array(d.image) : null;
+  let ok = false;
+  try{ await gc.clipWrite({ text: d.text || "", image: img }); ok = true; }catch(e){ console.warn("tulis papan klip", e); }
+  sfx("ding");
+  S.lastClip = { text: d.text || "", img };
+  const b = $("#clipCard");
+  b.innerHTML = `<div class="ch">📋 Papan klip dari <b>${esc(nameOf(pid))}</b>${ok ? " · sudah disalin: tekan Ctrl+V untuk tampal" : ""}</div>` +
+    (img ? `<img src="${URL.createObjectURL(new Blob([img], { type: "image/png" }))}">` : `<pre></pre>`) +
+    `<div class="cb">${ok ? "" : '<span class="act" data-act="clip-copy">📋 Salin</span>'}<span class="act" data-act="clip-close">✕ Tutup</span></div>`;
+  if(!img) b.querySelector("pre").textContent = d.text || "";
+  b.classList.add("show");
+  clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove("show"), 15000);
+  histAdd({ id: d.id, dir: "in", method: "clip", name: img ? "📋 gambar" : "📋 " + (d.text || "").slice(0, 40), who: nameOf(pid), pid });
+}
+
+/* --- folder: dizip semasa dihantar, diekstrak di penerima --- */
+async function buildZip(item){
+  if(item._zip) return item._zip;
+  await loadScript(lib("jszip"));
+  const zip = new window.JSZip(); let n = 0, total = 0;
+  const f = $("#flight");
+  async function walk(path, rel, depth){
+    if(depth > 12) return;
+    for(const e of await gc.list(path)){
+      if(e.dir){ zip.folder(rel + e.name); await walk(e.path, rel + e.name + "/", depth + 1); continue; }
+      if(++n > 3000) throw new Error("terlalu banyak fail (maks 3000)");
+      const b = await gc.readAll(e.path); total += b.byteLength;
+      if(total > 700 * 1024 * 1024) throw new Error("folder melebihi 700MB");
+      zip.file(rel + e.name, b);
+      if(n % 10 === 1){ f.innerHTML = `<span class="big">📁</span><div>Menyediakan ${esc(item.name)}…<small>${n} fail · ${fmtSize(total)}</small></div>`; f.classList.add("show"); }
+    }
+  }
+  try{ await walk(item.path, "", 0); }
+  finally{ f.classList.remove("show"); }
+  const data = await zip.generateAsync({ type: "uint8array", compression: "STORE" });
+  return item._zip = { kind: "file", folder: true, name: item.name + ".zip", data, srcPath: item.path };
+}
+async function sendFolder(pid, item, el, opts = {}){
+  try{ return await transfer(pid, await buildZip(item), el, opts); }
+  catch(e){ el?.classList.remove("held"); toast("Folder gagal: " + cleanErr(e), "err"); return false; }
+}
+async function openFolderAt(path, name){
+  if(!S.explorerOpen) await openExplorer();
+  S.stack = [{ name, path }]; loadDir();
+}
+
+/* --- 🤟 tarik dari PC lain --- */
+function broadcastStatus(){ broadcast({ t: "status", viewing: S.viewer ? S.viewer.name : null }); }
+function openPull(){
+  if(!peers.size) return hint("Tiada PC lain online");
+  S.orbitMode = "pull";
+  if(S.orbitOpen) renderOrbit(); else openOrbit(false);
+  sfx("ask");
+}
+function requestPull(pid){
+  const p = peers.get(pid), what = p?.viewing ? "file" : "screen";
+  S.expect.set(pid, Date.now());
+  sendPeer(pid, { t: "pull-req", what });
+  toast(`🤟 Meminta ${what === "file" ? p.viewing : "skrin"} dari ${nameOf(pid)}…`);
+  closeOrbit();
+}
+async function onPullReq(pid, d){
+  if(!feat("pull")) return sendPeer(pid, { t: "pull-no", why: "ciri tarik tidak dihidupkan di PC itu" });
+  const file = d.what === "file" && S.viewer ? { kind: "file", path: S.viewer.path, name: S.viewer.name } : null;
+  if(!S.pullAuto){
+    const ok = await confirmAsk(`<b>${esc(nameOf(pid))}</b> mahu menarik ${file ? "<b>" + esc(file.name) + "</b>" : "skrin anda"}`, "🤟");
+    if(!ok) return sendPeer(pid, { t: "pull-no", why: "ditolak" });
+  }
+  audit("ditarik", { name: file ? file.name : "skrin", to: nameOf(pid), method: "pull" });
+  if(file) transfer(pid, file, null, { noMove: true, method: "pull" }); else castTo(pid);
+}
+
+/* --- 🖱️ kawalan jauh (PC yang dicast ke sini) --- */
+function castBox(){
+  const v = $("#castVideo"), r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight;
+  if(!vw || !vh) return null;
+  const sc = Math.min(r.width / vw, r.height / vh), w = vw * sc, h = vh * sc;
+  return { x0: r.left + (r.width - w) / 2, y0: r.top + (r.height - h) / 2, w, h };
+}
+function castUV(X, Y){
+  const b = castBox(); if(!b) return null;
+  const u = (X - b.x0) / b.w, v = (Y - b.y0) / b.h;
+  return u < 0 || u > 1 || v < 0 || v > 1 ? null : { u, v };
+}
+const rcOn = () => castShown() && (feat("remote") || S.ctlOn.has(S.incomingCall.peer));
+function rcMove(X, Y, now){
+  if(!rcOn() || now - (G.rcT || 0) < 40) return;
+  const uv = castUV(X, Y); if(!uv) return;
+  G.rcT = now; sendPeer(S.incomingCall.peer, { t: "rc", a: "m", u: +uv.u.toFixed(4), v: +uv.v.toFixed(4) });
+}
+function rcDown(X, Y){
+  const uv = castUV(X, Y); if(!uv) return false;
+  sendPeer(S.incomingCall.peer, { t: "rc", a: "m", u: uv.u, v: uv.v });
+  sendPeer(S.incomingCall.peer, { t: "rc", a: "d" }); S.rcDown = true; return true;
+}
+function rcUp(){ if(S.rcDown && S.incomingCall) sendPeer(S.incomingCall.peer, { t: "rc", a: "u" }); S.rcDown = false; }
+function onRc(pid, d){
+  if(!S.casts.has(pid)) return;                                  // hanya PC yang saya sedang cast kepadanya
+  const granted = S.ctlGrant.has(pid);
+  if(!granted && (d.a === "k" ? !(feat("slides") || feat("remote")) : !feat("remote"))) return;
+  if(!granted && (d.a === "t" || (d.a === "k" && !["next", "prev"].includes(d.key)))) return;   // menaip hanya dengan kebenaran kawal
+  d = toInput(d); if(!d) return;
+  if(!gc.input){ if(!S.rcWarned){ S.rcWarned = true; sendPeer(pid, { t: "rc-no", why: "PC itu guna versi web: kawalan jauh perlukan versi exe atau PowerShell" }); } return; }
+  gc.input(d).catch(e => { if(!S.rcWarned){ S.rcWarned = true; sendPeer(pid, { t: "rc-no", why: cleanErr(e) }); } });
+  if(!S.rcShown || Date.now() - S.rcShown > 20000){ S.rcShown = Date.now(); toast(`🖱️ Dikawal oleh ${nameOf(pid)}`); }
+}
+
+/* --- ➡️ leret untuk slaid --- */
+function detectSwipe(now){
+  const pts = G.rawHist.filter(p => now - p.t < 240);
+  if(pts.length < 3) return null;
+  const a = pts[0], b = pts[pts.length - 1], dt = (b.t - a.t) / 1000;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if(dt < .06 || Math.abs(dx) < .2 || Math.abs(dy) > Math.abs(dx) * .5 || Math.abs(dx) / dt < 1.3) return null;
+  G.rawHist.length = 0;
+  return dx < 0 ? "next" : "prev";                              // leret ke kiri = seterusnya
+}
+function viewerStep(dir){
+  const s = dir === "next" ? 1 : -1, b = $("#vBody");
+  if(S.viewer.kind === "pdf"){
+    const cs = [...b.querySelectorAll(".pdfbox canvas")];
+    if(cs.length){
+      let i = cs.findIndex(c => c.offsetTop + c.offsetHeight / 2 > b.scrollTop + 10); if(i < 0) i = cs.length - 1;
+      b.scrollTo({ top: cs[clamp(i + s, 0, cs.length - 1)].offsetTop - 10, behavior: "smooth" }); return;
+    }
+  }
+  if(S.viewer.kind === "img"){
+    const imgs = S.items.filter(it => it.kind === "file" && kindOf(it.name) === "img"), i = imgs.findIndex(it => it.path === S.viewer.path);
+    if(imgs.length > 1 && i >= 0) return openViewer(imgs[(i + s + imgs.length) % imgs.length]);
+  }
+  b.scrollBy({ top: s * b.clientHeight * .9, behavior: "smooth" });
+}
+function doSlide(dir){
+  sfx("grab");
+  const arrow = dir === "next" ? "➡️" : "⬅️";
+  $("#gestTxt").textContent = arrow;
+  if(castShown()){ sendPeer(S.incomingCall.peer, { t: "rc", a: "k", key: dir }); return; }
+  if(S.viewer) return viewerStep(dir);
+  if(gc.input){ gc.input({ a: "k", key: dir }).catch(() => {}); return; }
+  hint("Leret slaid: buka fail dalam GestureCast, atau guna versi exe / PowerShell untuk kawal PowerPoint");
+}
+
+/* --- 🖊️ laser & lukis: dikongsi dengan semua yang terlibat dalam cast --- */
+const INK = { strokes: new Map(), cur: null, mode: "laser", tick: null };
+function inkBox(){ return (castShown() && castBox()) || { x0: 0, y0: 0, w: innerWidth, h: innerHeight }; }
+function myColor(){ return `hsl(${parseInt(hashId(S.me.name).slice(0, 4), 16) % 360},95%,62%)`; }
+function updateInkBar(){
+  const want = feat("ink") && (!!S.inkManual || S.casts.size > 0 || castShown());
+  S.inkOn = want;
+  $("#inkbar").classList.toggle("show", want);
+  document.querySelectorAll("#inkbar [data-mode]").forEach(e => e.classList.toggle("on", e.dataset.mode === INK.mode));
+  const need = want || INK.strokes.size > 0;
+  if(need && !INK.tick) INK.tick = setInterval(drawInk, 33);
+  if(!need && INK.tick){ clearInterval(INK.tick); INK.tick = null; drawInk(); }
+}
+function inkTargets(except){
+  const t = new Set(S.casts.keys());
+  if(castShown()) t.add(S.incomingCall.peer);
+  t.delete(except);
+  return [...t];
+}
+function inkSend(msg, except){ for(const pid of inkTargets(except)) sendPeer(pid, msg); }
+function inkAdd(p){
+  let s = INK.strokes.get(p.sid);
+  if(!s){ s = { mode: p.mode, color: p.color, pts: [] }; INK.strokes.set(p.sid, s); }
+  s.pts.push({ u: p.u, v: p.v, t: performance.now() });
+  if(!INK.tick) updateInkBar();
+}
+function inkPoint(X, Y){
+  const b = inkBox(), u = (X - b.x0) / b.w, v = (Y - b.y0) / b.h;
+  if(!INK.cur) INK.cur = { sid: uid().slice(0, 8), mode: INK.mode, color: INK.mode === "laser" ? "#ff2a4d" : myColor() };
+  const p = { sid: INK.cur.sid, mode: INK.cur.mode, color: INK.cur.color, u: +u.toFixed(4), v: +v.toFixed(4) };
+  inkAdd(p); inkSend({ t: "ink", op: "pt", ...p });
+}
+function inkEnd(){ if(INK.cur){ inkSend({ t: "ink", op: "end", sid: INK.cur.sid }); INK.cur = null; } }
+function inkClear(send){ INK.strokes.clear(); drawInk(); if(send) inkSend({ t: "ink", op: "clear" }); }
+function onInk(pid, d){
+  if(!S.casts.has(pid) && !(castShown() && S.incomingCall.peer === pid)) return;   // hanya peserta cast yang sama
+  if(d.op === "clear") INK.strokes.clear();
+  else if(d.op === "pt") inkAdd(d);
+  if(S.casts.has(pid)) inkSend(d, pid);                          // saya pemancar: hantar kepada penonton lain
+}
+function drawInk(){
+  const c = $("#ink"), ctx2 = c.getContext("2d");
+  if(c.width !== innerWidth || c.height !== innerHeight){ c.width = innerWidth; c.height = innerHeight; }
+  ctx2.clearRect(0, 0, c.width, c.height);
+  const b = inkBox(), now = performance.now();
+  for(const [sid, s] of INK.strokes){
+    let pts = s.pts;
+    if(s.mode === "laser"){ pts = s.pts = s.pts.filter(p => now - p.t < 1200); if(!pts.length){ INK.strokes.delete(sid); continue; } }
+    ctx2.lineCap = "round"; ctx2.lineJoin = "round";
+    for(let i = 1; i < pts.length; i++){
+      const a = pts[i - 1], p = pts[i];
+      ctx2.globalAlpha = s.mode === "laser" ? Math.max(0, 1 - (now - p.t) / 1200) : 1;
+      ctx2.strokeStyle = s.color; ctx2.shadowColor = s.color; ctx2.shadowBlur = s.mode === "laser" ? 16 : 4;
+      ctx2.lineWidth = s.mode === "laser" ? 6 : 5;
+      ctx2.beginPath(); ctx2.moveTo(b.x0 + a.u * b.w, b.y0 + a.v * b.h); ctx2.lineTo(b.x0 + p.u * b.w, b.y0 + p.v * b.h); ctx2.stroke();
+    }
+    if(s.mode === "laser"){ const p = pts[pts.length - 1]; ctx2.globalAlpha = 1; ctx2.fillStyle = "#fff"; ctx2.shadowBlur = 24; ctx2.beginPath(); ctx2.arc(b.x0 + p.u * b.w, b.y0 + p.v * b.h, 7, 0, Math.PI * 2); ctx2.fill(); }
+  }
+  ctx2.globalAlpha = 1; ctx2.shadowBlur = 0;
+  if(!S.inkOn && !INK.strokes.size && INK.tick){ clearInterval(INK.tick); INK.tick = null; }
+}
+
+/* --- 🔒 kunci isyarat --- */
+function setLock(on){
+  S.locked = on; sfx("lock");
+  $("#lockBadge").classList.toggle("show", on);
+  if(on){ if(S.drag) endDrag("cancel"); hideHolo(); setHover(null); cursorEl.classList.remove("show"); inkEnd(); rcUp(); }
+  toast(on ? "🔒 Isyarat dikunci: genggam 2 saat untuk buka" : "🔓 Isyarat dibuka");
+}
+
+/* --- 🔎 cari fail (suara / taip) --- */
+function listenOnce(){
+  return new Promise(resolve => {
+    if(gc.listen){ gc.listen([], "dictation").then(r => resolve(r.text || null)).catch(() => resolve(null)); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR) return resolve(null);
+    const r = new SR(); r.lang = S.voiceLang || "ms-MY"; r.interimResults = false; r.maxAlternatives = 1;
+    let done = false; const fin = v => { if(!done){ done = true; resolve(v); } };
+    r.onresult = e => fin(e.results[0][0].transcript);
+    r.onerror = () => fin(null); r.onend = () => fin(null);
+    try{ r.start(); }catch{ fin(null); }
+  });
+}
+async function voiceSearch(){
+  setMic("🎤 Sebut nama fail yang dicari…");
+  const q = await listenOnce();
+  setMic("");
+  if(!q) return toast("Tiada suara dikesan", "err");
+  $("#q").value = q; runSearch(q);
+}
+async function runSearch(raw){
+  const q = String(raw).trim().replace(/^(cari(kan)?|search|find|mana)\s+/i, "");
+  const words = normTxt(q).split(" ").filter(w => w.length > 1);
+  if(!words.length) return;
+  if(!S.explorerOpen) await openExplorer();
+  if(!S.places) S.places = await gc.places();
+  const cur = S.stack.filter(s => s.path).pop();
+  const roots = cur ? [cur.path] : S.places.places.map(p => p.path);
+  const results = [], t0 = performance.now(), queue = roots.map(p => [p, 0]);
+  let dirs = 0;
+  const f = $("#flight");
+  f.innerHTML = `<span class="big">🔎</span><div>Mencari "${esc(q)}"…<small>${cur ? esc(cur.name) : "semua tempat"}</small></div>`; f.classList.add("show");
+  while(queue.length && results.length < 200 && dirs < 4000 && performance.now() - t0 < 9000){
+    const [p, depth] = queue.shift(); dirs++;
+    let list; try{ list = await gc.list(p); }catch{ continue; }
+    for(const e of list){
+      const n = normTxt(e.name.replace(/\.[^.]{1,5}$/, ""));
+      const ts = n.split(" ");
+      if(words.every(w => n.includes(w) || ts.some(t => t.length > 2 && sim(t, w) >= .8))) results.push({ kind: e.dir ? "folder" : "file", name: e.name, path: e.path });
+      if(e.dir && depth < 8) queue.push([e.path, depth + 1]);
+    }
+  }
+  f.classList.remove("show");
+  S.stack.push({ name: "🔎 " + q, path: null, search: results });
+  S.items = results; renderGrid(true);
+  toast(`${results.length} hasil untuk "${q}"`, results.length ? "ok" : "err");
+}
+
+/* ======================= TETAPAN ======================= */
+async function openSettings(){
+  updateInstallUI();
+  const st = await gc.getSettings();
+  $("#inName").value = S.me.name; $("#inRoom").value = S.me.room;
+  $("#optMove").checked = st.moveMode; $("#optOpen").checked = st.autoOpen; $("#optStart").checked = !!st.autoStart;
+  $("#optDir").value = st.receiveDir;
+  $("#inEmail").value = S.myEmail; $("#optVoice").checked = S.voiceOn; $("#optLang").value = S.voiceLang;
+  $("#inRelay").value = S.relay.url || ""; $("#inKey").value = S.relay.key || ""; $("#inPortal").value = S.relay.portal || "";
+  $("#inContacts").value = S.contacts.map(c => `${c.name}, ${c.email}`).join("\n");
+  $("#optCursor").value = S.cursorMode; $("#optSens").value = S.sens; $("#sensVal").textContent = S.sens.toFixed(1);
+  $("#optRecv").value = S.recvMode;
+  $("#optVerify").value = S.sec.verify; $("#optHide").checked = S.sec.hide;
+  $("#featList").innerHTML = Object.entries(FEATS).map(([k, label]) => `<label class="chk"><input type="checkbox" data-f="${k}"${feat(k) ? " checked" : ""}> ${label}</label>` +
+    (k === "pull" ? `<label class="chk sub"><input type="checkbox" id="optPullAuto"${S.pullAuto ? " checked" : ""}> benarkan PC lain tarik tanpa tanya</label>` : "")).join("");
+  $("#settings").classList.add("show");
+  setInteractive(true, true);
+}
+$("#btnSave").onclick = async () => {
+  const name = $("#inName").value.trim() || S.me.name, room = $("#inRoom").value.trim() || S.me.room;
+  const roomChanged = roomKey() !== room.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 32);
+  S.me.name = name; S.me.room = room;
+  localStorage.setItem("gc_name", name); localStorage.setItem("gc_room", room);
+  S.settings = await gc.setSettings({ moveMode: $("#optMove").checked, autoOpen: $("#optOpen").checked, autoStart: $("#optStart").checked, receiveDir: $("#optDir").value });
+  const email = $("#inEmail").value.trim().toLowerCase();
+  if(email && !EMAIL_RX.test(email)) return toast("Emel tidak sah", "err");
+  const emailChanged = email !== S.myEmail;
+  S.myEmail = email; LS.set("gc_email", email);
+  S.voiceOn = $("#optVoice").checked; S.voiceLang = $("#optLang").value; LS.set("gc_voice", { on: S.voiceOn, lang: S.voiceLang });
+  S.relay = { url: $("#inRelay").value.trim(), key: $("#inKey").value.trim(), portal: $("#inPortal").value.trim() }; LS.set("gc_relay", S.relay);
+  S.contacts = parseContacts($("#inContacts").value); saveContacts();
+  S.cursorMode = $("#optCursor").value; S.sens = +$("#optSens").value; S.recvMode = $("#optRecv").value;
+  S.sec = { verify: $("#optVerify").value, hide: $("#optHide").checked };
+  S.feat = {}; document.querySelectorAll("#featList [data-f]").forEach(c => { if(c.checked) S.feat[c.dataset.f] = true; });
+  S.pullAuto = !!$("#optPullAuto")?.checked;
+  saveFeatures(); applyFeatureUI();
+  if(S.explorerOpen && !S.stack.length) loadDir(false);
+  $("#settings").classList.remove("show");
+  setInteractive(false);
+  if(roomChanged) startPeer(1); else sayHello();
+  if(emailChanged) startIdentity();
+  checkInbox();
+  renderRoster();
+  toast("Tetapan disimpan", "ok");
+};
+$("#btnQuit").onclick = () => gc.quit();
+$("#btnAllFeat").onclick = () => document.querySelectorAll("#featList input[type=checkbox]").forEach(c => { c.checked = true; });
+$("#optSens").oninput = e => { $("#sensVal").textContent = (+e.target.value).toFixed(1); };
+$("#q").addEventListener("keydown", e => { if(e.key === "Enter") runSearch(e.target.value); e.stopPropagation(); });
+gc.on?.("open-settings", openSettings);
+
+/* ======================= MULA ======================= */
+if(localStorage.getItem("gc_test")) window.__gc = { S, G, peers, liveConn, decide, startDrag, onClaim, sendTo, setRemote, voiceHeard, matchSpoken, checkInbox, deliverToContact, personalId,
+  setAway, pickRemote, startCatch, sendClaim, deliverTargets, sendMany, toggleOrbit, openOrbit, flingPick, process, setZoom, splitNames, renderOrbit,
+  sendClip, sendFolder, buildZip, requestPull, openPull, undoTransfer, runSearch, setLock, answerConfirm, inkPoint, inkEnd, updateInkBar, onRc, doSlide, viewerStep, castShown, flushAudit, auditQ, INK, transfer, histAdd,
+  faceNow, faceInit, faceDist, onProbe, codePick, requestCtl, toInput, sentAdd, renderSentDock, focusApp, FACE,
+  PIP, openFloat, closeFloat, openWithFiles, notify, openCodePad, closeCodePad, confirmAsk };
+(async () => {
+  if(!gc.overlay){ document.body.classList.add("standalone"); }
+  if(UI.openLabel) document.querySelectorAll('[data-act="open-native"]').forEach(e => e.textContent = UI.openLabel);
+  if(UI.moveLabel) $("#optMove").parentElement.lastChild.textContent = " " + UI.moveLabel;
+  if(UI.hideAutoStart) $("#optStart").parentElement.style.display = "none";
+  if(UI.hideReceiveDir) $("#optDir").parentElement.style.display = "none";
+  if(UI.hideQuit) $("#btnQuit").style.display = "none";
+  $("#tipKeys").textContent = UI.tip ? UI.tip : gc.overlay ? "Ctrl+Alt+G = tunjuk/sembunyi · Ctrl+Alt+S = tetapan · ikon GestureCast di system tray" : "Tutup tetingkap Edge ini untuk keluar.";
+  const info = await gc.info().catch(() => ({}));
+  S.me.name = localStorage.getItem("gc_name") || info.name || "PC";
+  S.me.room = localStorage.getItem("gc_room") || info.room || "gesturecast";
+  S.settings = await gc.getSettings();
+  loadPersonal(); loadFeatures();
+  try{ await loadScript(lib("peer")); startPeer(1); startIdentity(); }
+  catch(e){ toast("Tak dapat muat modul sambungan (PeerJS). Semak internet.", "err"); }
+  renderRoster();
+  if(!gc.overlay) openExplorer();
+  startCamera();
+  handleLink(); window.addEventListener("hashchange", handleLink);
+  setTimeout(checkInbox, 4000); setInterval(checkInbox, 60000);
+})();
+
+</script>
+</body>
+</html>
